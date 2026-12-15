@@ -1,9 +1,10 @@
 import SwiftUI
 import UIKit
 
-let cpBackground = Color(red: 0.06, green: 0.10, blue: 0.15)
-let cpPanel = Color(red: 0.10, green: 0.16, blue: 0.23)
-let cpAccent = Color(red: 0.42, green: 0.86, blue: 0.78)
+let cpBackground = Color(red: 13.0/255.0, green: 17.0/255.0, blue: 32.0/255.0)
+let cpPanel = Color(red: 32.0/255.0, green: 39.0/255.0, blue: 62.0/255.0)
+let cpAccent = Color(red: 191.0/255.0, green: 178.0/255.0, blue: 255.0/255.0)
+let cpMuted = Color(red: 166.0/255.0, green: 177.0/255.0, blue: 200.0/255.0)
 
 @main struct ClassPlusApp: App {
     @UIApplicationDelegateAdaptor(PushDelegate.self) var pushDelegate
@@ -11,13 +12,7 @@ let cpAccent = Color(red: 0.42, green: 0.86, blue: 0.78)
     @StateObject private var progress = LocalProgress()
     var body: some Scene {
         WindowGroup {
-            TabView {
-                InboxView(session:session).tabItem { Label("Чаты",systemImage:"bubble.left.and.bubble.right") }
-                NavigationStack { AIView() }.tabItem { Label("Помощник",systemImage:"sparkles") }
-                NavigationStack { GamesView(progress:progress,session:session) }.tabItem { Label("Игры",systemImage:"gamecontroller") }
-                NavigationStack { WorldView(progress:progress) }.tabItem { Label("Мир",systemImage:"house") }
-                NavigationStack { ProfileView(session:session,progress:progress) }.tabItem { Label("Профиль",systemImage:"person.crop.circle") }
-            }
+            GlassRoot(session:session,progress:progress)
             .preferredColorScheme(.dark)
             .tint(cpAccent)
             .task {
@@ -67,8 +62,7 @@ struct Bubble: View {
                 if let time { Text(time, style: .time).font(.caption2).foregroundStyle(.secondary) }
             }
             .padding(.horizontal, 13).padding(.vertical, 9)
-            .background(own ? Color(red: 0.15, green: 0.34, blue: 0.30) : cpPanel)
-            .clipShape(RoundedRectangle(cornerRadius: 17))
+            .glassSurface(19,selected:own)
             if !own { Spacer(minLength: 40) }
         }.padding(.horizontal, 14)
     }
@@ -82,14 +76,13 @@ struct Composer: View {
             TextField("Сообщение", text: $text, axis: .vertical)
                 .lineLimit(1...5)
                 .padding(11)
-                .background(cpBackground)
-                .clipShape(RoundedRectangle(cornerRadius: 19))
+                .glassSurface(19)
             Button(action: send) {
                 Image(systemName: "arrow.up").font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(cpBackground).frame(width: 44, height: 44)
-                    .background(cpAccent).clipShape(Circle())
+                    .foregroundStyle(.white).frame(width: 44, height: 44)
+                    .background(Color(red:91.0/255.0,green:70.0/255.0,blue:169.0/255.0)).clipShape(Circle())
             }.disabled(busy || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        }.padding(9).background(cpPanel)
+        }.padding(9).glassSurface(24).padding(.horizontal,5)
     }
 }
 struct LegacyAuthView: View {

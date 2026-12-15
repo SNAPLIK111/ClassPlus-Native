@@ -177,7 +177,7 @@ struct AIView: View {
             ScrollView {
                 LazyVStack(spacing: 8) {
                     if lines.isEmpty {
-                        Empty(icon: "sparkles", title: "Задайте вопрос", detail: "Нейросеть работает на вашем iPhone.")
+                        Empty(icon: "sparkles", title: "Задайте вопрос", detail: "Нейросеть работает на вашем телефоне.")
                     }
                     ForEach(lines) { line in
                         Bubble(text: line.text, own: line.own)
@@ -198,8 +198,8 @@ struct AIView: View {
             Empty(icon: "sparkles", title: "Локальный ИИ", detail: choice.title + "\nПосле загрузки интернет не нужен.")
             Picker("Модель", selection: $choice) { ForEach(ModelChoice.allCases) { Text($0.title).tag($0) } }.pickerStyle(.menu).disabled(busy)
             Button("Скачать модель") { begin(download: true) }
-                .buttonStyle(.borderedProminent)
-                .disabled(busy)
+                .buttonStyle(GlassPrimaryStyle())
+                .disabled(busy).padding(.horizontal,20)
             Spacer()
         }
     }
@@ -220,7 +220,7 @@ struct AIView: View {
             if !error.isEmpty { Text(error).font(.caption).foregroundStyle(.orange).padding(10) }
             if busy { progressPanel }
             if installed { Composer(text: $draft, busy: busy) { begin(download: false) } }
-        }.background(cpBackground).navigationTitle("ИИ-помощник").navigationBarTitleDisplayMode(.inline)
+        }.background(GlassBackdrop()).preference(key:GlassBusyKey.self,value:busy).navigationTitle("ИИ-помощник").navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .navigationBarTrailing) {
             Menu {
                 Picker("Модель", selection: $choice) { ForEach(ModelChoice.allCases) { Text($0.title).tag($0) } }

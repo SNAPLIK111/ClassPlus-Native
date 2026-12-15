@@ -45,7 +45,7 @@ struct TilesView:View {
                 HStack {arrow("arrow.left",0);arrow("arrow.down",3);arrow("arrow.right",1)}
                 Button("Новая игра"){board=TileRules.start();score=0;over=false;won=false}.buttonStyle(.bordered)
             }.padding(16)
-        }.background(cpBackground).navigationTitle("Числовые плитки").navigationBarTitleDisplayMode(.inline)
+        }.background(GlassBackdrop()).navigationTitle("Числовые плитки").navigationBarTitleDisplayMode(.inline)
     }
     func arrow(_ icon:String,_ d:Int)->some View {
         Button{move(d)}label:{Image(systemName:icon).font(.title2).frame(width:48,height:44)}.buttonStyle(.borderedProminent).disabled(over)
@@ -83,7 +83,7 @@ struct MemoryView:View {
             }
             Button("Новая игра"){generation=UUID();cards=(Self.icons+Self.icons).shuffled();matched=[];first=nil;second=nil;moves=0}.buttonStyle(.bordered)
             Spacer()
-        }.padding(16).background(cpBackground).navigationTitle("Найди пары").navigationBarTitleDisplayMode(.inline)
+        }.padding(16).background(GlassBackdrop()).navigationTitle("Найди пары").navigationBarTitleDisplayMode(.inline)
     }
     func flip(_ i:Int) {
         guard !matched.contains(i),first != i,second==nil else{return}
@@ -111,7 +111,7 @@ struct RPSView:View {
             HStack {ForEach(0..<3){i in Button{play(i)}label:{VStack(spacing:8){Text(icons[i]).font(.largeTitle);Text(names[i]).font(.caption)}.frame(maxWidth:.infinity,minHeight:90).background(cpPanel).clipShape(RoundedRectangle(cornerRadius:14))}.buttonStyle(.plain).disabled(finished)}}
             Button("Новая игра"){own=0;bot=0;rounds=0;last="Выберите жест"}.buttonStyle(.bordered)
             Spacer()
-        }.padding(16).background(cpBackground).navigationTitle("Камень, ножницы, бумага").navigationBarTitleDisplayMode(.inline)
+        }.padding(16).background(GlassBackdrop()).navigationTitle("Камень, ножницы, бумага").navigationBarTitleDisplayMode(.inline)
     }
     func play(_ i:Int){
         guard !finished else{return}

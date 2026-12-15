@@ -32,7 +32,7 @@ struct MinesView:View {
                 }
                 Button("Новая игра"){game=MineBoard();marking=false}.buttonStyle(.bordered)
             }.padding(16)
-        }.background(cpBackground).navigationTitle("Сапёр").navigationBarTitleDisplayMode(.inline)
+        }.background(GlassBackdrop()).navigationTitle("Сапёр").navigationBarTitleDisplayMode(.inline)
     }
     private func label(_ i:Int)->String {
         if game.lost&&game.mines.contains(i){return "✹"}
@@ -60,7 +60,7 @@ struct FifteenView:View {
                 }
                 Button("Перемешать"){game=FifteenBoard()}.buttonStyle(.bordered)
             }.padding(16)
-        }.background(cpBackground).navigationTitle("Пятнашки").navigationBarTitleDisplayMode(.inline)
+        }.background(GlassBackdrop()).navigationTitle("Пятнашки").navigationBarTitleDisplayMode(.inline)
     }
 }
 struct FourView:View {
@@ -90,7 +90,7 @@ struct FourView:View {
                 Button("Новая игра"){game=FourBoard()}.buttonStyle(.borderedProminent)
                 Button(computer ? "Играть вдвоём":"Играть с компьютером"){computer.toggle();game=FourBoard()}.buttonStyle(.bordered)
             }.padding(16)
-        }.background(cpBackground).navigationTitle("Четыре в ряд").navigationBarTitleDisplayMode(.inline)
+        }.background(GlassBackdrop()).navigationTitle("Четыре в ряд").navigationBarTitleDisplayMode(.inline)
     }
     private func play(_ c:Int){
         game.play(c)
@@ -120,7 +120,7 @@ struct GuessView:View {
                 }
                 Button("Новая игра"){game=GuessBoard();input="";error=""}.buttonStyle(.bordered)
             }.padding(16)
-        }.background(cpBackground).navigationTitle("Угадай число").navigationBarTitleDisplayMode(.inline)
+        }.background(GlassBackdrop()).navigationTitle("Угадай число").navigationBarTitleDisplayMode(.inline)
     }
     private func submit(){
         guard let n=Int(input),game.guess(n) else{error="Введите новое число от 1 до 100";return}

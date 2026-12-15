@@ -24,8 +24,8 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 class MainActivity:Activity() {
-    internal val bg=Color.rgb(16,26,39); internal val panel=Color.rgb(26,41,57)
-    internal val accent=Color.rgb(113,221,203); internal val secondary=Color.rgb(158,174,192)
+    internal val bg=GlassPalette.base; internal val panel=GlassPalette.panel
+    internal val accent=GlassPalette.accent; internal val secondary=GlassPalette.muted
     internal val main=Handler(Looper.getMainLooper()); internal val workers=Executors.newFixedThreadPool(3)
     private val aiWorker=Executors.newSingleThreadExecutor()
     private lateinit var storage:SessionStorage;private lateinit var ai:LocalAI
@@ -48,38 +48,37 @@ class MainActivity:Activity() {
     internal fun col()=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
     internal fun row()=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
     internal fun txt(s:String,size:Int=16,color:Int=Color.WHITE,bold:Boolean=false)=TextView(this).apply{text=s;textSize=size.toFloat();setTextColor(color);if(bold)setTypeface(null,Typeface.BOLD)}
-    internal fun action(s:String,run:()->Unit)=Button(this).apply{text=s;isAllCaps=false;setTextColor(bg);background=rounded(accent,14);setPadding(dp(13),0,dp(13),0);setOnClickListener{run()}}
+    internal fun action(s:String,run:()->Unit)=Button(this).apply{text=s;isAllCaps=false;setTextColor(Color.WHITE);background=glassPrimary();textSize=15f;minHeight=dp(48);setPadding(dp(12),dp(5),dp(12),dp(5));setOnClickListener{run()}}
     internal fun small(s:String,run:()->Unit)=TextView(this).apply{text=s;textSize=16f;setTextColor(accent);gravity=Gravity.CENTER;setPadding(dp(12),dp(13),dp(12),dp(13));setOnClickListener{run()};isClickable=true;isFocusable=true}
-    internal fun edit(hint:String)=EditText(this).apply{this.hint=hint;setTextColor(Color.WHITE);setHintTextColor(secondary);textSize=16f;background=rounded(panel);setPadding(dp(14),dp(10),dp(14),dp(10));minHeight=dp(48)}
+    internal fun edit(hint:String)=EditText(this).apply{this.hint=hint;setTextColor(Color.WHITE);setHintTextColor(secondary);textSize=16f;background=glassPanel(17);setPadding(dp(14),dp(10),dp(14),dp(10));minHeight=dp(48)}
     internal fun space(parent:LinearLayout,h:Int=12){parent.addView(View(this),LinearLayout.LayoutParams(1,dp(h)))}
     internal fun weight()=LinearLayout.LayoutParams(-1,0,1f)
     internal fun alert(s:String){if(!isFinishing) AlertDialog.Builder(this).setMessage(s).setPositiveButton("ОК",null).show()}
     internal fun toast(s:String){Toast.makeText(this,s,Toast.LENGTH_SHORT).show()}
     internal fun setup(name:String,title:String,back:Boolean=true):LinearLayout {
         screen=name;epoch++;activeLoad=false;onlineRefresh=null
-        root=col().apply{setBackgroundColor(bg)}
+        root=col().apply{background=glassBackdrop()}
         setContentView(root)
-        val bar=row().apply{setPadding(dp(10),dp(6),dp(10),dp(6))}
+        val bar=row().apply{setPadding(dp(16),dp(4),dp(12),dp(4))}
         if(back)bar.addView(small("‹"){onBackPressed()})
-        bar.addView(txt(title,23,Color.WHITE,true),LinearLayout.LayoutParams(0,dp(54),1f).apply{gravity=Gravity.CENTER_VERTICAL})
+        bar.addView(txt(title,28,Color.WHITE,true),LinearLayout.LayoutParams(0,dp(54),1f).apply{gravity=Gravity.CENTER_VERTICAL})
         root.addView(bar)
         return bar
     }
     internal fun scroller(parent:LinearLayout):Pair<ScrollView,LinearLayout> {
-        val scroll=ScrollView(this).apply{isFillViewport=false}
+        val scroll=ScrollView(this).apply{isFillViewport=false;isVerticalScrollBarEnabled=false;clipToPadding=false}
         val list=col();scroll.addView(list)
         parent.addView(scroll,weight());return Pair(scroll,list)
     }
     internal fun center(list:LinearLayout,s:String){list.addView(txt(s,16,secondary).apply{gravity=Gravity.CENTER;setPadding(dp(20),dp(40),dp(20),dp(20))})}
     internal fun item(parent:LinearLayout,name:String,subtitle:String,icon:String,photo:String?=null,run:()->Unit) {
-        val r=row().apply{setPadding(dp(16),dp(13),dp(14),dp(13));setOnClickListener{run()};isClickable=true;isFocusable=true}
+        val r=row().apply{background=glassPanel();setPadding(dp(13),dp(12),dp(13),dp(12));setOnClickListener{run()};isClickable=true;isFocusable=true}
         val image=decodeAvatar(photo)
-        val iconView=if(image!=null) ImageView(this).apply{setImageBitmap(image);scaleType=ImageView.ScaleType.CENTER_CROP;background=rounded(panel,17);clipToOutline=true} else txt(icon,21,accent,true).apply{background=rounded(panel,17);gravity=Gravity.CENTER}
+        val iconView=if(image!=null) ImageView(this).apply{setImageBitmap(image);scaleType=ImageView.ScaleType.CENTER_CROP;background=rounded(panel,17);clipToOutline=true} else txt(icon,22,accent,true).apply{background=glassPanel(14,true);gravity=Gravity.CENTER}
         r.addView(iconView,LinearLayout.LayoutParams(dp(50),dp(50)))
         val c=col().apply{setPadding(dp(13),0,0,0)}
         c.addView(txt(name,17,Color.WHITE,true));c.addView(txt(subtitle,14,secondary).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
-        r.addView(c,LinearLayout.LayoutParams(0,-2,1f));parent.addView(r)
-        parent.addView(View(this).apply{setBackgroundColor(panel)},LinearLayout.LayoutParams(-1,dp(1)).apply{leftMargin=dp(78)})
+        r.addView(c,LinearLayout.LayoutParams(0,-2,1f));r.addView(txt("›",24,secondary));parent.addView(r,LinearLayout.LayoutParams(-1,-2).apply{setMargins(dp(12),dp(4),dp(12),dp(4))})
     }
     internal fun <T> work(onDone:(T)->Unit, block:()->T) {
         val e=epoch
@@ -195,15 +194,15 @@ class MainActivity:Activity() {
         find()
     }
     internal fun composer(parent:LinearLayout,send:(String,EditText)->Unit):Button {
-        val r=row().apply{setPadding(dp(9),dp(7),dp(9),dp(7));setBackgroundColor(panel)}
-        val input=edit("Сообщение").apply{maxLines=5;inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE;background=rounded(bg)}
+        val r=row().apply{setPadding(dp(9),dp(7),dp(9),dp(7));background=glassPanel(24)}
+        val input=edit("Сообщение").apply{maxLines=5;inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE;background=glassPanel(19)}
         r.addView(input,LinearLayout.LayoutParams(0,-2,1f))
         val b=action("↑"){val s=input.text.toString().trim();if(s.isNotEmpty())send(s,input)}
         r.addView(b,LinearLayout.LayoutParams(dp(49),dp(48)).apply{leftMargin=dp(8)});parent.addView(r);return b
     }
     internal fun bubble(list:LinearLayout,text:String,own:Boolean,time:String="",hold:(()->Unit)?=null){
         val r=row().apply{gravity=if(own)Gravity.END else Gravity.START;setPadding(dp(13),dp(4),dp(13),dp(4))}
-        val b=col().apply{background=rounded(if(own)Color.rgb(38,87,78)else panel,17);setPadding(dp(13),dp(9),dp(13),dp(7))}
+        val b=col().apply{background=glassPanel(19,own);setPadding(dp(13),dp(9),dp(13),dp(7))}
         b.addView(txt(text,16).apply{maxWidth=(resources.displayMetrics.widthPixels*.72).toInt()})
         if(time.isNotEmpty())b.addView(txt(time,11,secondary).apply{gravity=Gravity.END})
         if(hold!=null)b.setOnLongClickListener{hold();true}
@@ -257,14 +256,26 @@ class MainActivity:Activity() {
         tabs("profile")
     }
     internal fun tabs(selected:String){
-        val bar=row().apply{setBackgroundColor(panel)}
-        val names=listOf("inbox" to "Чаты","ai" to "Помощник","games" to "Игры","world" to "Мир","school" to "Школа","profile" to "Профиль")
+        val bar=row().apply{background=glassPanel(25);setPadding(dp(3),dp(5),dp(3),dp(5))}
+        val names=listOf("inbox" to "Чаты","ai" to "ИИ","games" to "Игры","world" to "Мир","school" to "Школа","profile" to "Профиль")
         for((key,label) in names){
-            val button=small(label){if(screen!=key){if(aiBusy){toast("Сначала остановите помощника.");return@small};when(key){"inbox"->showInbox();"ai"->showAI();"games"->showGames();"world"->showWorld();"school"->showSchool();else->showProfile()}}}
-            button.textSize=13f;button.setPadding(0,dp(14),0,dp(14));button.setTextColor(if(key==selected)accent else secondary)
-            bar.addView(button,LinearLayout.LayoutParams(0,-2,1f))
+            val active=key==selected;val tint=if(active)accent else secondary
+            val button=col().apply{
+                gravity=Gravity.CENTER;isClickable=true;isFocusable=true
+                contentDescription=label
+                if(active)background=glassPanel(18,true)
+                setOnClickListener{
+                    if(screen!=key){
+                        if(aiBusy){toast("Сначала остановите помощника.")}
+                        else when(key){"inbox"->showInbox();"ai"->showAI();"games"->showGames();"world"->showWorld();"school"->showSchool();else->showProfile()}
+                    }
+                }
+            }
+            button.addView(GlassIcon(this,key,tint),LinearLayout.LayoutParams(dp(23),dp(23)))
+            button.addView(txt(label,10,tint,active).apply{gravity=Gravity.CENTER;maxLines=1;includeFontPadding=false},LinearLayout.LayoutParams(-1,dp(17)))
+            bar.addView(button,LinearLayout.LayoutParams(0,dp(56),1f).apply{setMargins(dp(1),0,dp(1),0)})
         }
-        root.addView(bar)
+        root.addView(bar,LinearLayout.LayoutParams(-1,-2).apply{setMargins(dp(8),dp(5),dp(8),dp(6))})
     }
     internal fun showStaff(mode:String){
         val t=token?:return;setup("staff",when(mode){"reports"->"Жалобы";"appeals"->"Апелляции";"roles"->"Роли";"audit"->"Журнал";else->"Ограничения"})
@@ -291,7 +302,7 @@ class MainActivity:Activity() {
         val (scroll,list)=scroller(root);aiScroll=scroll;aiList=list
         aiStatus=txt("",13,secondary).apply{setPadding(dp(14),dp(6),dp(14),dp(6))};root.addView(aiStatus)
         val stop=small("Стоп"){stopAI()}.apply{visibility=View.GONE};root.addView(stop)
-        if(!ai.installed(choice)){center(list,choice.title+"\nПосле загрузки работает без интернета.");list.addView(small("Выбрать модель"){selectModel()});val b=action("Скачать модель"){checkAI(true){d->startAI(true,d,null,stop)}};root.addView(b);aiSend=b}
+        if(!ai.installed(choice)){center(list,choice.title+"\nПосле загрузки работает без интернета.");list.addView(small("Выбрать модель"){selectModel()});val b=action("Скачать модель"){checkAI(true){d->startAI(true,d,null,stop)}};root.addView(b,LinearLayout.LayoutParams(-1,dp(48)).apply{setMargins(dp(20),dp(5),dp(20),dp(10))});aiSend=b}
         else {renderAI();aiSend=composer(root){text,input->if(text.length>800){alert("Не более 800 символов.");return@composer}
             checkAI(false){d->aiLines.add(AILine(true,text));ai.save(aiLines);input.text.clear();renderAI();startAI(false,d,text,stop)}
         }}

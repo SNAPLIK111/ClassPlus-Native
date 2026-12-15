@@ -57,7 +57,7 @@ internal class ModernChats(private val a:MainActivity){
         AlertDialog.Builder(a).setTitle(title).setView(f).setNegativeButton("Отмена",null).setPositiveButton("Готово"){_,_->onDone(f.text.toString().trim())}.show()
     }
     private fun watch(edit:EditText,change:(String)->Unit){edit.addTextChangedListener(object:TextWatcher{override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){};override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){change(s.toString())};override fun afterTextChanged(s:Editable?){}})}
-    private fun glass()=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(13,44,55),Color.rgb(16,26,39),Color.rgb(26,27,54)))
+    private fun glass()=a.glassBackdrop()
     private fun go(c:ChatRef){
         if(c.state=="pending"){
             val t=a.token?:return
@@ -79,9 +79,16 @@ internal class ModernChats(private val a:MainActivity){
         val (_,list)=scroller(root)
         fun render(){
             list.removeAllViews();filters.removeAllViews()
-            if(me==null){center(list,"Войдите для переписки");list.addView(action("Войти"){showAuth()});return}
+            if(me==null){
+                val card=col().apply{background=glassPanel(25);gravity=Gravity.CENTER_HORIZONTAL;setPadding(dp(20),dp(24),dp(20),dp(22))}
+                card.addView(GlassIcon(this,"inbox",accent),LinearLayout.LayoutParams(dp(48),dp(48)));space(card,12)
+                card.addView(txt("Чаты Класс+",22,Color.WHITE,true));space(card,8)
+                card.addView(txt("Войдите для переписки",15,secondary).apply{gravity=Gravity.CENTER});space(card,18)
+                card.addView(action("Войти в аккаунт"){showAuth()},LinearLayout.LayoutParams(-1,dp(48)))
+                list.addView(card,LinearLayout.LayoutParams(-1,-2).apply{setMargins(dp(20),dp(38),dp(20),dp(14))});return
+            }
             val fs=listOf("Все","Личные","Группы","Каналы")+inboxRows.map{it.folder}.filter{it.isNotBlank()}.distinct().sorted()
-            fs.forEach{f->filters.addView(small(f){filter=f;render()}.apply{setTextColor(if(f==filter)accent else secondary);background=rounded(if(f==filter)Color.argb(65,113,221,203)else Color.TRANSPARENT,22)})}
+            fs.forEach{f->filters.addView(small(f){filter=f;render()}.apply{setTextColor(if(f==filter)accent else secondary);background=rounded(if(f==filter)Color.argb(65,191,178,255)else Color.TRANSPARENT,22)})}
             list.addView(small(if(archive)"← Все чаты" else "Архив"){archive=!archive;inbox()})
             val text=q.text.toString().trim()
             val found=inboxRows.filter{it.archived==archive&&(filter=="Все"||filter=="Личные"&&it.kind in listOf("direct","saved")||filter=="Группы"&&it.kind=="group"||filter=="Каналы"&&it.kind=="channel"||it.folder==filter)&&(text.isEmpty()||it.title.contains(text,true)||it.subtitle.contains(text,true)||it.lastText.contains(text,true))}

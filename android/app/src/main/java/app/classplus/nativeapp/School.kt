@@ -16,12 +16,16 @@ private fun schoolToday()=(Calendar.getInstance().get(Calendar.DAY_OF_WEEK)+5)%7
 internal fun MainActivity.showSchool(homework:Boolean=false,selectedDay:Int=schoolToday()){
     setup("school","Школа",false)
     val (_,list)=scroller(root);list.setPadding(dp(16),dp(8),dp(16),dp(16))
-    val switch=row();switch.addView(action("Задания"){showSchool(true,selectedDay)},LinearLayout.LayoutParams(0,-2,1f));switch.addView(action("Расписание"){showSchool(false,selectedDay)},LinearLayout.LayoutParams(0,-2,1f));list.addView(switch);space(list)
+    fun chip(label:String,selected:Boolean,run:()->Unit)=small(label,run).apply{background=glassPanel(17,selected);setTextColor(if(selected)accent else secondary);textSize=14f}
+    fun choiceRow(a:android.view.View,b:android.view.View){
+        val r=row();listOf(a,b).forEach{r.addView(it,LinearLayout.LayoutParams(0,dp(44),1f).apply{setMargins(dp(3),dp(3),dp(3),dp(3))})};list.addView(r);space(list,8)
+    }
+    choiceRow(chip("Расписание",!homework){showSchool(false,selectedDay)},chip("Задания",homework){showSchool(true,selectedDay)})
     if(homework){
         val rows=progress.rows("homework")
         if(rows.isEmpty())center(list,"Нет заданий")
         rows.forEachIndexed{i,j->
-            val r=row()
+            val r=row().apply{background=glassPanel(18);setPadding(dp(8),dp(8),dp(8),dp(8))}
             val button=small(if(j.optBoolean("done"))"✓" else "○"){j.put("done",!j.optBoolean("done"));progress.saveRows("homework",rows);showSchool(true,selectedDay)}
             r.addView(button)
             val col=col();col.addView(txt(j.optString("subject"),17,Color.WHITE,true));col.addView(txt(j.optString("text"),14,secondary))
@@ -32,10 +36,7 @@ internal fun MainActivity.showSchool(homework:Boolean=false,selectedDay:Int=scho
         list.addView(action("Добавить задание"){val s=subject.text.toString().trim();val t=text.text.toString().trim();if(s.isNotEmpty()&&t.isNotEmpty()){rows.add(json("subject" to s.take(70),"text" to t.take(350),"done" to false));progress.saveRows("homework",rows);showSchool(true,selectedDay)}else alert("Заполните предмет и задание.")})
     }else{
         val rows=progress.rows("lessons")
-        val filters=row()
-        filters.addView(action("Сегодня"){showSchool(false,schoolToday())},LinearLayout.LayoutParams(0,-2,1f))
-        filters.addView(action("Вся неделя"){showSchool(false,-1)},LinearLayout.LayoutParams(0,-2,1f))
-        list.addView(filters);space(list,8)
+        choiceRow(chip("Сегодня",selectedDay==schoolToday()){showSchool(false,schoolToday())},chip("Вся неделя",selectedDay==-1){showSchool(false,-1)})
         val dayLabels=listOf("Вся неделя")+days
         val dayFilter=Spinner(this).apply{
             adapter=ArrayAdapter(this@showSchool,android.R.layout.simple_spinner_dropdown_item,dayLabels)
@@ -52,9 +53,9 @@ internal fun MainActivity.showSchool(homework:Boolean=false,selectedDay:Int=scho
             if(selectedDay!=-1&&selectedDay!=d)return@forEachIndexed
             val matching=rows.withIndex().filter{it.value.optInt("day")==d}.sortedBy{it.value.optString("time")}
             list.addView(txt(day,18,Color.WHITE,true))
-            if(matching.isEmpty())list.addView(txt("Нет уроков",14,secondary).apply{setPadding(0,dp(8),0,dp(8))})
+            if(matching.isEmpty())list.addView(txt("Нет уроков",14,secondary).apply{background=glassPanel(18);setPadding(dp(15),dp(18),dp(15),dp(18))})
             matching.forEach{(i,j)->
-                val r=row();val col=col();col.addView(txt(j.optString("subject"),16,Color.WHITE,true));col.addView(txt(j.optString("time"),14,secondary))
+                val r=row().apply{background=glassPanel(18);setPadding(dp(12),dp(9),dp(8),dp(9))};val col=col();col.addView(txt(j.optString("subject"),16,Color.WHITE,true));col.addView(txt(j.optString("time"),14,secondary))
                 r.addView(col,LinearLayout.LayoutParams(0,-2,1f));r.addView(small("Удалить"){confirmDelete{rows.removeAt(i);progress.saveRows("lessons",rows);showSchool(false,selectedDay)}});list.addView(r);space(list)
             }
         }

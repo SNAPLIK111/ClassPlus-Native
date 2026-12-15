@@ -107,7 +107,7 @@ struct LegacyThreadView: View {
                 Task { await send() }
             }
         }
-        .background(cpBackground)
+        .background(GlassBackdrop())
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .toolbar { ToolbarItem(placement: .principal) { peerTitle } }

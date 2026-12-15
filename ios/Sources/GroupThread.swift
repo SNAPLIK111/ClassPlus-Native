@@ -47,7 +47,7 @@ struct LegacyGroupThreadView:View {
                 }
                 Composer(text:$draft,busy:busy || session.me==nil){Task{await send()}}
             }
-        }.background(cpBackground).navigationTitle(group.title).navigationBarTitleDisplayMode(.inline).toolbar(.hidden,for:.tabBar)
+        }.background(GlassBackdrop()).navigationTitle(group.title).navigationBarTitleDisplayMode(.inline).toolbar(.hidden,for:.tabBar)
             .toolbar {ToolbarItem(placement:.navigationBarTrailing) {
                 if group.state=="active" {
                     Menu {

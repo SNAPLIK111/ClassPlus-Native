@@ -1,13 +1,5 @@
 import SwiftUI
 import UIKit
-struct GlassBackdrop:View {
-    var body:some View {
-        ZStack {
-            cpBackground
-            LinearGradient(colors:[Color.teal.opacity(0.19),cpBackground,Color.indigo.opacity(0.20)],startPoint:.topLeading,endPoint:.bottomTrailing)
-        }.ignoresSafeArea()
-    }
-}
 struct InboxView:View {
     @ObservedObject var session:Session
     @State private var chats:[ChatRef]=[]
@@ -33,23 +25,26 @@ struct InboxView:View {
         }
     }
     var body:some View {
-        NavigationStack {
-            ZStack {
+        ZStack {
                 GlassBackdrop()
                 if session.me==nil {
-                    VStack(spacing:18) {
-                        Image(systemName:"bubble.left.and.bubble.right.fill").font(.system(size:45)).foregroundStyle(cpAccent)
-                        Text("Чаты Класс+").font(.title2.bold())
-                        if session.busy {ProgressView()} else {NavigationLink("Войти в аккаунт"){AuthView(session:session)}.buttonStyle(.borderedProminent)}
-                        if let e=session.error {Text(e).foregroundStyle(.orange)}
-                    }.padding()
+                    VStack {
+                        VStack(spacing:12) {
+                            Image(systemName:"bubble.left.and.bubble.right").font(.system(size:45)).foregroundStyle(cpAccent)
+                            Text("Чаты Класс+").font(.title2.bold())
+                            Text("Войдите для переписки").font(.subheadline).foregroundStyle(cpMuted)
+                            if session.busy {ProgressView()} else {NavigationLink("Войти в аккаунт"){AuthView(session:session)}.buttonStyle(GlassPrimaryStyle())}
+                            if let e=session.error {Text(e).foregroundStyle(.orange)}
+                        }.padding(20).glassSurface(25).padding(20).padding(.top,18)
+                        Spacer()
+                    }
                 } else {
                     VStack(spacing:8) {
                         HStack(spacing:12){
                             Image(systemName:"magnifyingglass").foregroundStyle(.secondary)
                             TextField("Поиск чатов и сообщений",text:$query).autocorrectionDisabled()
                             if !query.isEmpty {Button{query=""}label:{Image(systemName:"xmark.circle.fill")}}
-                        }.padding(13).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:20)).padding(.horizontal)
+                        }.padding(13).glassSurface().padding(.horizontal)
                         ScrollView(.horizontal,showsIndicators:false){
                             HStack(spacing:8){
                                 ForEach(filters,id:\.self){f in Button {withAnimation(.easeInOut(duration:0.2)){filter=f}} label:{Text(f).font(.subheadline.weight(.medium)).padding(.horizontal,16).padding(.vertical,9).background(filter==f ? cpAccent.opacity(0.20):Color.white.opacity(0.045),in:Capsule()).foregroundStyle(filter==f ? cpAccent:.secondary)}.buttonStyle(.plain)}
@@ -62,7 +57,7 @@ struct InboxView:View {
                             if visible.isEmpty {Empty(icon:"tray",title:"Нет чатов",detail:"Нажмите + для нового диалога.").listRowBackground(Color.clear)}
                             ForEach(visible){c in
                                 NavigationLink{destination(c)}label:{chatRow(c)}
-                                    .listRowBackground(Color.white.opacity(0.035))
+                                    .listRowBackground(Color.clear)
                                     .contextMenu{
                                         Button(c.pinned==1 ? "Открепить":"Закрепить"){Task{await preference(c,pin:c.pinned==0,arch:c.archived==1,folder:c.folder)}}
                                         Button(c.archived==1 ? "Вернуть из архива":"В архив"){Task{await preference(c,pin:c.pinned==1,arch:c.archived==0,folder:c.folder)}}
@@ -102,7 +97,6 @@ struct InboxView:View {
                         try? await Task.sleep(nanoseconds:5_000_000_000)
                     }
                 }
-        }
     }
     @ViewBuilder func destination(_ c:ChatRef)->some View {
         if c.state=="pending" {GroupInviteScreen(session:session,ref:c)}
@@ -118,7 +112,7 @@ struct InboxView:View {
             }
             Spacer()
             if c.last_created>0{Text(Date(timeIntervalSince1970:Double(c.last_created)),style:.time).font(.caption2).foregroundStyle(.secondary)}
-        }.padding(.vertical,9)
+        }.padding(12).glassSurface()
     }
     func refresh()async{
         guard let t=session.token else{return}

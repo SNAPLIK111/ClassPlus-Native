@@ -30,6 +30,17 @@ for kind,count in (("room",2),("hero",3),("avatar",3)):
         a=root/f"ios/Sources/Assets.xcassets/{name}.imageset/{name}.png"
         b=root/f"android/app/src/main/res/drawable-nodpi/{name}.png"
         assert a.read_bytes()==b.read_bytes()
-assert '3.1.0' in (root/'ios/project.yml').read_text()
-assert '3.1.0' in (root/'android/app/build.gradle.kts').read_text()
+assert '3.2.0' in (root/'ios/project.yml').read_text()
+assert '3.2.0' in (root/'android/app/build.gradle.kts').read_text()
 print('PASS: restored native modules, mirrored assets and model manifest.')
+
+# Both native clients expose identical root destinations and mini-game catalogue.
+android = (root/'android/app/src/main/java/app/classplus/nativeapp/MainActivity.kt').read_text()
+ios = (root/'ios/Sources/GlassStyle.swift').read_text()
+for tab in ("Чаты","ИИ","Игры","Мир","Школа","Профиль"):
+    assert f'"{tab}"' in android and f'"{tab}"' in ios,tab
+assert 'case inbox,ai,games,world,school,profile' in ios
+for game in ("Против компьютера","Два игрока","Онлайн с друзьями","Математика","Числовые плитки","Найди пары","Камень, ножницы, бумага","Сапёр","Пятнашки","Четыре в ряд","Угадай число"):
+    assert game in (root/'ios/Sources/Games.swift').read_text()
+    assert game in (root/'android/app/src/main/java/app/classplus/nativeapp/Games.kt').read_text()
+print("PASS: matching root navigation and mini-game catalogue")
