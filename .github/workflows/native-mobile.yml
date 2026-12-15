@@ -39,7 +39,7 @@ jobs:
     needs: server-tests
     if: github.event_name == 'push' || inputs.platform == 'both' || inputs.platform == 'iphone'
     name: iPhone - SwiftUI (native)
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -81,7 +81,7 @@ jobs:
           if-no-files-found: error
   android:
     needs: server-tests
-    if: github.event_name == 'push' || inputs.platform == 'both' || inputs.platform == 'android'
+    if: (github.event_name == 'push' && !contains(github.event.head_commit.message, '[ios-only]')) || inputs.platform == 'both' || inputs.platform == 'android'
     name: Android - Kotlin (native)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
