@@ -6,12 +6,24 @@ let cpAccent = Color(red: 0.42, green: 0.86, blue: 0.78)
 
 @main struct ClassPlusApp: App {
     @StateObject private var session = Session()
+    @StateObject private var progress = LocalProgress()
     var body: some Scene {
         WindowGroup {
-            InboxView(session: session)
-                .preferredColorScheme(.dark)
-                .tint(cpAccent)
-                .task { await session.restore() }
+            TabView {
+                InboxView(session:session).tabItem { Label("Чаты",systemImage:"bubble.left.and.bubble.right") }
+                NavigationStack { GamesView(progress:progress,session:session) }.tabItem { Label("Игры",systemImage:"gamecontroller") }
+                NavigationStack { WorldView(progress:progress) }.tabItem { Label("Мир",systemImage:"house") }
+                NavigationStack { SchoolView(progress:progress) }.tabItem { Label("Школа",systemImage:"book") }
+                NavigationStack { ProfileView(session:session,progress:progress) }.tabItem { Label("Профиль",systemImage:"person.crop.circle") }
+            }
+            .preferredColorScheme(.dark)
+            .tint(cpAccent)
+            .task {
+                await session.restore()
+                if let me=session.me { progress.select(me.login) }
+                else if session.token == nil { progress.select(nil) }
+            }
+            .onChange(of:session.me?.login) { login in progress.select(login) }
         }
     }
 }
@@ -173,7 +185,7 @@ struct InboxView: View {
             .toolbar {
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
                     if session.me != nil { NavigationLink { PeopleView(session: session) } label: { Image(systemName: "square.and.pencil") } }
-                    NavigationLink { ProfileView(session: session) } label: { Image(systemName: "person.crop.circle") }
+                    
                 }
             }
             .refreshable { await refresh() }

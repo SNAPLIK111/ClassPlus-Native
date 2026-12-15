@@ -3,16 +3,30 @@ import CryptoKit
 import Combine
 import SwiftUI
 import UIKit
+import os
 
 struct AILine: Codable, Identifiable {
     var id = UUID()
     let own: Bool
     let text: String
 }
+enum ModelChoice: String, CaseIterable, Identifiable {
+    case strong, lite
+    var id: String { rawValue }
+    var title: String { self == .strong ? "Qwen3 1.7B · 1,67 ГБ" : "Qwen2.5 0.5B · 429 МБ" }
+    var size: Int64 { self == .strong ? 1673006784 : 428730208 }
+    var sha: String {
+        self == .strong ? "0291773ce268bde3399b600674992e2085d828848377808805e149040a7d6578" : "7671c0c304e6ce5a7fc577bcb12aba01e2c155cc2efd29b2213c95b18edaf6ed"
+    }
+    var url: URL {
+        URL(string: self == .strong
+            ? "https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/e8e713d99f327fd01e47f1992a910a9e4cacf312/Qwen3-1.7B-Q6_K.gguf"
+            : "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/12145bd1d629190a4d44254073650877954d02c9/qwen2.5-0.5b-instruct-q4_0.gguf")!
+    }
+    var minimumRAM: Int { self == .strong ? 3500 : 1800 }
+    var recommendedRAM: Int { self == .strong ? 5500 : 3800 }
+}
 enum Model {
-    static let size: Int64 = 428730208
-    static let sha = "7671c0c304e6ce5a7fc577bcb12aba01e2c155cc2efd29b2213c95b18edaf6ed"
-    static let url = URL(string: "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/12145bd1d629190a4d44254073650877954d02c9/qwen2.5-0.5b-instruct-q4_0.gguf")!
     static var folder: URL {
         let p = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("ClassPlusAI", isDirectory: true)
         try? FileManager.default.createDirectory(at: p, withIntermediateDirectories: true)
@@ -20,10 +34,19 @@ enum Model {
     }
     static var file: URL { folder.appendingPathComponent("qwen.gguf") }
     static var historyFile: URL { folder.appendingPathComponent("history.json") }
-    static var installed: Bool { ((try? FileManager.default.attributesOfItem(atPath: file.path)[.size]) as? NSNumber)?.int64Value == size }
+    static var installedChoice: ModelChoice? {
+        let size = ((try? FileManager.default.attributesOfItem(atPath: file.path)[.size]) as? NSNumber)?.int64Value
+        return ModelChoice.allCases.first { $0.size == size }
+    }
     static var ram: Int { Int(ProcessInfo.processInfo.physicalMemory / 1_048_576) }
+    static var availableRAM: Int { Int(os_proc_available_memory() / 1_048_576) }
+    static var preferred: ModelChoice {
+        if let raw = UserDefaults.standard.string(forKey:"ai.modelChoice"), let choice = ModelChoice(rawValue:raw) { return choice }
+        return ram >= ModelChoice.strong.minimumRAM ? .strong : .lite
+    }
     static var freeDisk: Int64 { (try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage) ?? 0 }
-    static func download() async throws {
+    static func download(_ choice: ModelChoice) async throws {
+        let size = choice.size, sha = choice.sha, url = choice.url
         let (temp, response) = try await URLSession.shared.download(from: url)
         defer { try? FileManager.default.removeItem(at: temp) }
         guard let r = response as? HTTPURLResponse, r.statusCode == 200 else { throw APIError(text: "Не удалось скачать модель.", status: 0) }
@@ -37,8 +60,9 @@ enum Model {
             guard hash.finalize().map({ String(format: "%02x", $0) }).joined() == sha else { throw APIError(text: "Проверка модели не пройдена.", status: 0) }
         }.value
         try Task.checkCancellation()
-        if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
-        try FileManager.default.moveItem(at: temp, to: file)
+        if FileManager.default.fileExists(atPath: file.path) {
+            _ = try FileManager.default.replaceItemAt(file, withItemAt: temp)
+        } else { try FileManager.default.moveItem(at: temp, to: file) }
         var dest = file
         var flags = URLResourceValues(); flags.isExcludedFromBackup = true
         try? dest.setResourceValues(flags)
@@ -50,7 +74,7 @@ enum Model {
     static func save(_ lines: [AILine]) throws {
         try JSONEncoder().encode(Array(lines.suffix(100))).write(to: historyFile, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
-    static func prompt(_ lines: [AILine]) -> String {
+    static func prompt(_ lines: [AILine], choice: ModelChoice) -> String {
         var kept: [AILine] = []; var remaining = 1000
         for line in lines.reversed() {
             if line.text.count > remaining { break }
@@ -68,6 +92,7 @@ enum Model {
             prompt.append("<|im_end|>\n")
         }
         prompt.append("<|im_start|>assistant\n")
+        if choice == .strong { prompt.append("<think>\n\n</think>\n\n") }
         return prompt
     }
     static func reply(_ prompt: String, threads: Int32) async throws -> String {
@@ -88,7 +113,9 @@ enum Model {
 struct AIView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var lines = Model.history()
-    @State private var installed = Model.installed
+    @State private var choice = Model.preferred
+    @State private var installedChoice = Model.installedChoice
+    var installed: Bool { installedChoice == choice }
     @State private var consent = false
     @State private var warning = false
     @State private var downloading = false
@@ -97,18 +124,25 @@ struct AIView: View {
     @State private var status = ""
     @State private var error = ""
     var busy: Bool { task != nil }
+    var weakDevice: Bool {
+        let suggested = choice == .strong ? 2000 : 700
+        return Model.ram < choice.recommendedRAM || Model.availableRAM < suggested
+    }
     var caution: String {
-        "ОЗУ: \(Model.ram) МБ. " + (Model.ram < 3800 ? "Телефон может не справиться. " : "") +
-        (downloading ? "Скачать 429 МБ? " : "") +
-        "Возможны медленные ответы, нагрев и расход батареи. Остановите ИИ при сильном нагреве."
+        var message = "ОЗУ: \(Model.ram) МБ; доступно приложению около \(Model.availableRAM) МБ. "
+        if weakDevice { message += "Телефон может не справиться. " }
+        if downloading { message += "Скачать \(choice.title)? Старая модель будет заменена после проверки. " }
+        message += "Возможны медленные ответы, нагрев и расход батареи. Остановите ИИ при сильном нагреве."
+        return message
     }
     func begin(download: Bool) {
         guard !busy else { return }
-        guard Model.ram >= 1800 else { error = "Недостаточно оперативной памяти."; return }
+        guard Model.ram >= choice.minimumRAM else { error = "Для этой модели недостаточно памяти. Выберите облегчённую в меню."; return }
+        if !download && Model.availableRAM < (choice == .strong ? 900 : 300) { error = "Недостаточно доступной памяти. Закройте другие приложения или выберите лёгкую модель."; return }
         guard ProcessInfo.processInfo.thermalState != .serious && ProcessInfo.processInfo.thermalState != .critical else { error = "Телефон нагрет. Подождите."; return }
-        if download && Model.freeDisk < Model.size + 250_000_000 { error = "Освободите не менее 700 МБ."; return }
+        if download && Model.freeDisk < choice.size + 250_000_000 { error = "Недостаточно свободного места для загрузки."; return }
         downloading = download
-        if !consent || download { warning = true } else { start() }
+        if !consent || download || weakDevice { warning = true } else { start() }
     }
     func start() {
         guard !busy else { return }
@@ -117,7 +151,7 @@ struct AIView: View {
             status = "Скачивание и проверка модели…"
             task = Task {
                 defer { status = ""; task = nil }
-                do { try await Model.download(); installed = true }
+                do { try await Model.download(choice); installedChoice = choice }
                 catch { if !Task.isCancelled { self.error = error.localizedDescription } }
             }
         } else {
@@ -126,7 +160,7 @@ struct AIView: View {
             guard text.count <= 800 else { error = "Сократите запрос до 800 символов."; return }
             lines.append(AILine(own: true, text: text)); draft = ""
             try? Model.save(lines)
-            let prompt = Model.prompt(lines); let threads: Int32 = Model.ram < 3800 ? 2 : 3
+            let prompt = Model.prompt(lines, choice: choice); let threads: Int32 = Model.ram < choice.recommendedRAM || ProcessInfo.processInfo.isLowPowerModeEnabled ? 2 : 3
             status = "Думает…"; cp_reset()
             task = Task {
                 defer { task = nil; status = "" }
@@ -137,7 +171,7 @@ struct AIView: View {
             }
         }
     }
-    func stop() { task?.cancel(); cp_cancel(); if busy { status = "Остановка…" } }
+    func stop() { guard busy else { return }; task?.cancel(); cp_cancel(); status = "Остановка…" }
     private var conversation: some View {
         ScrollViewReader { reader in
             ScrollView {
@@ -161,7 +195,8 @@ struct AIView: View {
     private var downloadPanel: some View {
         VStack(spacing: 12) {
             Spacer()
-            Empty(icon: "sparkles", title: "Локальный ИИ", detail: "Qwen 2.5 · 429 МБ\nПосле загрузки интернет не нужен.")
+            Empty(icon: "sparkles", title: "Локальный ИИ", detail: choice.title + "\nПосле загрузки интернет не нужен.")
+            Picker("Модель", selection: $choice) { ForEach(ModelChoice.allCases) { Text($0.title).tag($0) } }.pickerStyle(.menu).disabled(busy)
             Button("Скачать модель") { begin(download: true) }
                 .buttonStyle(.borderedProminent)
                 .disabled(busy)
@@ -188,14 +223,17 @@ struct AIView: View {
         }.background(cpBackground).navigationTitle("ИИ-помощник").navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .navigationBarTrailing) {
             Menu {
+                Picker("Модель", selection: $choice) { ForEach(ModelChoice.allCases) { Text($0.title).tag($0) } }
                 Button("Очистить историю", role: .destructive) { lines = []; try? Model.save(lines) }
-                if installed { Button("Удалить модель", role: .destructive) {
-                    do { try FileManager.default.removeItem(at: Model.file); installed = false; consent = false }
+                if installedChoice != nil { Button("Удалить модель", role: .destructive) {
+                    do { try FileManager.default.removeItem(at: Model.file); installedChoice = nil; consent = false }
                     catch { self.error = error.localizedDescription }
                 } }
             } label: { Image(systemName: "ellipsis.circle") }.disabled(busy)
         } }
         .alert("Запустить нейросеть?", isPresented: $warning) { Button("Отмена", role: .cancel) {}; Button("Продолжить") { start() } } message: { Text(caution) }
+        .onChange(of: choice) { selected in UserDefaults.standard.set(selected.rawValue,forKey:"ai.modelChoice"); consent = false; error = "" }
+        .toolbar(.hidden, for: .tabBar)
         .navigationBarBackButtonHidden(busy)
         .onChange(of: scenePhase) { phase in if phase != .active { stop() } }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in stop() }

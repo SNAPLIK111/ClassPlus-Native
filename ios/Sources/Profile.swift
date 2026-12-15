@@ -2,8 +2,36 @@ import SwiftUI
 
 struct ProfileView: View {
     @ObservedObject var session: Session
+    @ObservedObject var progress: LocalProgress
+    @State private var nickname = ""
+    @State private var status = ""
     var body: some View {
         List {
+            Section {
+                VStack(spacing: 10) {
+                    Image("avatar\(progress.data.avatar)").resizable().scaledToFit().frame(width: 92,height:92).clipShape(Circle())
+                    Text(progress.data.nickname.isEmpty ? (session.me?.name ?? "Игрок") : progress.data.nickname).font(.title2.bold())
+                    Text("Уровень \(progress.data.level) · \(progress.data.xp%100)/100 XP").font(.subheadline)
+                    ProgressView(value:Double(progress.data.xp%100),total:100)
+                    HStack { Label("\(progress.data.coins)",systemImage:"circle.hexagongrid.fill"); Spacer(); Label("\(progress.data.wins)",systemImage:"trophy.fill"); Spacer(); Text("\(progress.data.xp) XP") }.font(.subheadline).foregroundStyle(cpAccent)
+                }.frame(maxWidth:.infinity).padding(.vertical,10)
+                HStack {
+                    ForEach(0..<3) { i in
+                        Button { progress.data.avatar=i } label: {
+                            Image("avatar\(i)").resizable().scaledToFit().frame(width:58,height:58).clipShape(Circle())
+                                .overlay(Circle().stroke(progress.data.avatar==i ? cpAccent : Color.clear,lineWidth:3))
+                        }.buttonStyle(.plain)
+                    }
+                }.frame(maxWidth:.infinity)
+                TextField("Локальное имя",text:$nickname)
+                Button("Сохранить имя") {
+                    let cleaned=nickname.trimmingCharacters(in:.whitespacesAndNewlines)
+                    if (2...32).contains(cleaned.count) { progress.data.nickname=cleaned;status="Имя сохранено." } else { status="Имя: от 2 до 32 символов." }
+                }
+                if !status.isEmpty { Text(status).font(.caption).foregroundStyle(.secondary) }
+                NavigationLink("Достижения") { AchievementsView(progress:progress) }
+                NavigationLink("Настройки") { SettingsView(session:session) }
+            }
             if let me = session.me {
                 HStack { Avatar(name: me.name); VStack(alignment: .leading) {
                     Text(me.name).font(.headline)
@@ -19,7 +47,7 @@ struct ProfileView: View {
                 }
                 Button("Выйти", role: .destructive) { Task { await session.signOut() } }
             } else { NavigationLink("Войти") { AuthView(session: session) } }
-        }.navigationTitle("Профиль")
+        }.navigationTitle("Профиль").onAppear { nickname=progress.data.nickname }.onChange(of:progress.data.nickname) { nickname=$0 }
     }
 }
 struct StaffView: View {

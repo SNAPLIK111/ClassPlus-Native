@@ -24,34 +24,37 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 class MainActivity:Activity() {
-    private val bg=Color.rgb(16,26,39); private val panel=Color.rgb(26,41,57)
-    private val accent=Color.rgb(113,221,203); private val secondary=Color.rgb(158,174,192)
-    private val main=Handler(Looper.getMainLooper()); private val workers=Executors.newFixedThreadPool(3)
+    internal val bg=Color.rgb(16,26,39); internal val panel=Color.rgb(26,41,57)
+    internal val accent=Color.rgb(113,221,203); internal val secondary=Color.rgb(158,174,192)
+    internal val main=Handler(Looper.getMainLooper()); internal val workers=Executors.newFixedThreadPool(3)
     private val aiWorker=Executors.newSingleThreadExecutor()
     private lateinit var storage:SessionStorage;private lateinit var ai:LocalAI
-    private var token:String?=null;private var me:Person?=null
-    private lateinit var root:LinearLayout; private var screen="";private var epoch=0
-    private var paused=false; private var activeLoad=false;private var aiBusy=false;private var aiStopped=false;private var consent=false
+    internal lateinit var progress:LocalProgress
+    internal var onlineRefresh:(()->Unit)?=null
+    internal var token:String?=null;internal var me:Person?=null
+    internal lateinit var root:LinearLayout; internal var screen="";internal var epoch=0
+    private var paused=false; internal var activeLoad=false;private var aiBusy=false;private var aiStopped=false;private var consent=false
     private var aiLines=mutableListOf<AILine>()
+    private var choice=ModelChoice.STRONG
     private var inbox=emptyList<Person>();private var last=emptyMap<Int,Msg>();private var peer:Person?=null
-    private val poll=object:Runnable{override fun run(){if(!paused&&!activeLoad){if(screen=="thread")refreshThread()};main.postDelayed(this,4000)}}
+    private val poll=object:Runnable{override fun run(){if(aiBusy&&!aiStopped&&ai.device().hot){stopAI();toast("ИИ остановлен: телефон перегрет.")};if(!paused&&!activeLoad){if(screen=="thread")refreshThread();onlineRefresh?.invoke()};main.postDelayed(this,4000)}}
     private var threadList:LinearLayout?=null;private var threadScroll:ScrollView?=null;private var lastMessage:Int?=null
     private var inboxList:LinearLayout?=null;private var inboxQuery:EditText?=null
     private var aiList:LinearLayout?=null;private var aiScroll:ScrollView?=null;private var aiStatus:TextView?=null;private var aiSend:Button?=null
-    private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
-    private fun rounded(color:Int,r:Int=16)=GradientDrawable().apply{setColor(color);cornerRadius=dp(r).toFloat()}
-    private fun col()=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
-    private fun row()=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-    private fun txt(s:String,size:Int=16,color:Int=Color.WHITE,bold:Boolean=false)=TextView(this).apply{text=s;textSize=size.toFloat();setTextColor(color);if(bold)setTypeface(null,Typeface.BOLD)}
-    private fun action(s:String,run:()->Unit)=Button(this).apply{text=s;isAllCaps=false;setTextColor(bg);background=rounded(accent,14);setPadding(dp(13),0,dp(13),0);setOnClickListener{run()}}
-    private fun small(s:String,run:()->Unit)=TextView(this).apply{text=s;textSize=16f;setTextColor(accent);gravity=Gravity.CENTER;setPadding(dp(12),dp(13),dp(12),dp(13));setOnClickListener{run()};isClickable=true;isFocusable=true}
-    private fun edit(hint:String)=EditText(this).apply{this.hint=hint;setTextColor(Color.WHITE);setHintTextColor(secondary);textSize=16f;background=rounded(panel);setPadding(dp(14),dp(10),dp(14),dp(10));minHeight=dp(48)}
-    private fun space(parent:LinearLayout,h:Int=12){parent.addView(View(this),LinearLayout.LayoutParams(1,dp(h)))}
-    private fun weight()=LinearLayout.LayoutParams(-1,0,1f)
-    private fun alert(s:String){if(!isFinishing) AlertDialog.Builder(this).setMessage(s).setPositiveButton("ОК",null).show()}
-    private fun toast(s:String){Toast.makeText(this,s,Toast.LENGTH_SHORT).show()}
-    private fun setup(name:String,title:String,back:Boolean=true):LinearLayout {
-        screen=name;epoch++;activeLoad=false
+    internal fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
+    internal fun rounded(color:Int,r:Int=16)=GradientDrawable().apply{setColor(color);cornerRadius=dp(r).toFloat()}
+    internal fun col()=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+    internal fun row()=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+    internal fun txt(s:String,size:Int=16,color:Int=Color.WHITE,bold:Boolean=false)=TextView(this).apply{text=s;textSize=size.toFloat();setTextColor(color);if(bold)setTypeface(null,Typeface.BOLD)}
+    internal fun action(s:String,run:()->Unit)=Button(this).apply{text=s;isAllCaps=false;setTextColor(bg);background=rounded(accent,14);setPadding(dp(13),0,dp(13),0);setOnClickListener{run()}}
+    internal fun small(s:String,run:()->Unit)=TextView(this).apply{text=s;textSize=16f;setTextColor(accent);gravity=Gravity.CENTER;setPadding(dp(12),dp(13),dp(12),dp(13));setOnClickListener{run()};isClickable=true;isFocusable=true}
+    internal fun edit(hint:String)=EditText(this).apply{this.hint=hint;setTextColor(Color.WHITE);setHintTextColor(secondary);textSize=16f;background=rounded(panel);setPadding(dp(14),dp(10),dp(14),dp(10));minHeight=dp(48)}
+    internal fun space(parent:LinearLayout,h:Int=12){parent.addView(View(this),LinearLayout.LayoutParams(1,dp(h)))}
+    internal fun weight()=LinearLayout.LayoutParams(-1,0,1f)
+    internal fun alert(s:String){if(!isFinishing) AlertDialog.Builder(this).setMessage(s).setPositiveButton("ОК",null).show()}
+    internal fun toast(s:String){Toast.makeText(this,s,Toast.LENGTH_SHORT).show()}
+    internal fun setup(name:String,title:String,back:Boolean=true):LinearLayout {
+        screen=name;epoch++;activeLoad=false;onlineRefresh=null
         root=col().apply{setBackgroundColor(bg)}
         setContentView(root)
         val bar=row().apply{setPadding(dp(10),dp(6),dp(10),dp(6))}
@@ -60,13 +63,13 @@ class MainActivity:Activity() {
         root.addView(bar)
         return bar
     }
-    private fun scroller(parent:LinearLayout):Pair<ScrollView,LinearLayout> {
+    internal fun scroller(parent:LinearLayout):Pair<ScrollView,LinearLayout> {
         val scroll=ScrollView(this).apply{isFillViewport=false}
         val list=col();scroll.addView(list)
         parent.addView(scroll,weight());return Pair(scroll,list)
     }
-    private fun center(list:LinearLayout,s:String){list.addView(txt(s,16,secondary).apply{gravity=Gravity.CENTER;setPadding(dp(20),dp(40),dp(20),dp(20))})}
-    private fun item(parent:LinearLayout,name:String,subtitle:String,icon:String,run:()->Unit) {
+    internal fun center(list:LinearLayout,s:String){list.addView(txt(s,16,secondary).apply{gravity=Gravity.CENTER;setPadding(dp(20),dp(40),dp(20),dp(20))})}
+    internal fun item(parent:LinearLayout,name:String,subtitle:String,icon:String,run:()->Unit) {
         val r=row().apply{setPadding(dp(16),dp(13),dp(14),dp(13));setOnClickListener{run()};isClickable=true;isFocusable=true}
         r.addView(txt(icon,21,accent,true).apply{background=rounded(panel,17);gravity=Gravity.CENTER},LinearLayout.LayoutParams(dp(50),dp(50)))
         val c=col().apply{setPadding(dp(13),0,0,0)}
@@ -74,34 +77,41 @@ class MainActivity:Activity() {
         r.addView(c,LinearLayout.LayoutParams(0,-2,1f));parent.addView(r)
         parent.addView(View(this).apply{setBackgroundColor(panel)},LinearLayout.LayoutParams(-1,dp(1)).apply{leftMargin=dp(78)})
     }
-    private fun <T> work(onDone:(T)->Unit, block:()->T) {
+    internal fun <T> work(onDone:(T)->Unit, block:()->T) {
         val e=epoch
         workers.execute{
             try{val r=block();main.post{if(epoch==e&&!isFinishing)onDone(r)}}
             catch(t:Throwable){main.post{if(epoch==e&&!isFinishing){activeLoad=false
-                if(t is ApiError && t.status==401&& screen!="auth"){storage.clear();token=null;me=null;showInbox()}
+                if(t is ApiError && t.status==401&& screen!="auth"){storage.clear();token=null;me=null;progress.select(null);showInbox()}
                 alert(t.message?:"Ошибка соединения")
             }}}
         }
     }
-    override fun onCreate(state:Bundle?){super.onCreate(state);storage=SessionStorage(this);ai=LocalAI(this);token=storage.read();showInbox();main.post(poll)
-        token?.let{t->work({p:Person->me=p;showInbox()}){Person.from(JSONObject(Api.request("/me",t)))}}
+    override fun onCreate(state:Bundle?){super.onCreate(state);storage=SessionStorage(this);progress=LocalProgress(this);ai=LocalAI(this);choice=ai.preferredChoice();token=storage.read();if(token==null)progress.select(null);showInbox();main.post(poll)
+        token?.let{t->workers.execute {
+            try {
+                val p=Person.from(JSONObject(Api.request("/me",t)))
+                main.post { if(token==t&&!isFinishing){me=p;progress.select(p.login);if(screen=="inbox")showInbox()else if(screen=="profile")showProfile()} }
+            }catch(err:Throwable){
+                main.post {if(token==t&&!isFinishing){if(err is ApiError&&err.status==401){storage.clear();token=null;me=null;progress.select(null);if(screen=="inbox")showInbox()else if(screen=="profile")showProfile()}else toast("Сервер пока недоступен. Локальные разделы работают.")}}
+            }
+        }}
     }
     override fun onResume(){super.onResume();paused=false}
     override fun onPause(){super.onPause();paused=true;if(aiBusy)stopAI()}
     override fun onTrimMemory(level:Int){super.onTrimMemory(level);if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW&&aiBusy)stopAI()}
     override fun onDestroy(){main.removeCallbacksAndMessages(null);if(aiBusy)ai.cancel();workers.shutdownNow();aiWorker.shutdown();super.onDestroy()}
     @Deprecated("Native navigation")
-    override fun onBackPressed(){when(screen){"inbox"->super.onBackPressed();"ai"->if(aiBusy){stopAI()}else showInbox();"staff"->showProfile();else->showInbox()}}
-    private fun showInbox(){
+    override fun onBackPressed(){when(screen){"inbox"->super.onBackPressed();"ai"->if(aiBusy){stopAI()}else showInbox();"staff","settings","achievements"->showProfile();"board","quiz","onlineGames"->showGames();"onlineBoard"->showOnlineGames();"notes","formulas"->showSchool();else->showInbox()}}
+    internal fun showInbox(){
         val bar=setup("inbox","Класс+",false)
         if(me!=null)bar.addView(small("＋"){showPeople()})
-        bar.addView(small("Профиль"){showProfile()})
+        
         val q=edit("Поиск по чатам");inboxQuery=q
         if(me!=null)root.addView(q,LinearLayout.LayoutParams(-1,-2).apply{setMargins(dp(15),0,dp(15),dp(10))})
         val (_,list)=scroller(root);inboxList=list
         q.addTextChangedListener(object:android.text.TextWatcher{override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){};override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){renderInbox()};override fun afterTextChanged(s:android.text.Editable?){}})
-        renderInbox();if(me!=null)refreshInbox()
+        renderInbox();tabs("inbox");if(me!=null)refreshInbox()
     }
     private fun renderInbox(){
         val list=inboxList?:return;if(screen!="inbox")return;list.removeAllViews()
@@ -118,7 +128,7 @@ class MainActivity:Activity() {
             val p=Api.people(t);Pair(p,p.mapNotNull{person->Api.messages(t,person.id).lastOrNull()?.let{Pair(person.id,it)}}.toMap())
         }
     }
-    private fun showAuth(register:Boolean=false){
+    internal fun showAuth(register:Boolean=false){
         setup("auth",if(register)"Регистрация" else "Вход")
         val (_,c)=scroller(root);c.setPadding(dp(20),dp(10),dp(20),dp(16))
         val name=edit("Имя");val login=edit("Логин");val pass=edit("Пароль").apply{inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD}
@@ -131,7 +141,7 @@ class MainActivity:Activity() {
             if(l.isEmpty()||p.isEmpty()||(register&&n.length<2)){alert("Заполните все поля.");return@action}
             activeLoad=true
             val body=if(register)json("login" to l,"password" to p,"name" to n)else json("login" to l,"password" to p)
-            work({j:JSONObject->activeLoad=false;token=j.getString("token");me=Person.from(j.getJSONObject("user"));inbox=emptyList();last=emptyMap();showInbox()}){
+            work({j:JSONObject->activeLoad=false;token=j.getString("token");me=Person.from(j.getJSONObject("user"));progress.select(me?.login);inbox=emptyList();last=emptyMap();showInbox()}){
                 JSONObject(Api.request(if(register)"/register" else "/login",body=body)).also{storage.save(it.getString("token"))}
             }
         };c.addView(submit);space(c);c.addView(small(if(register)"У меня есть аккаунт" else "Создать аккаунт"){showAuth(!register)})
@@ -195,16 +205,31 @@ class MainActivity:Activity() {
         val field=edit("Причина")
         AlertDialog.Builder(this).setTitle(title).setView(field).setNegativeButton("Отмена",null).setPositiveButton("Подтвердить"){_,_->if(field.text.toString().trim().length>=3)send(field.text.toString().trim())else toast("Укажите причину")}.show()
     }
-    private fun showProfile(){
-        setup("profile","Профиль");val (_,list)=scroller(root)
-        val p=me;if(p==null){item(list,"Войти","","→"){showAuth()};return}
-        center(list,p.name+" · @"+p.login+"\n"+p.role)
-        item(list,"Ограничения и апелляции","","!"){showStaff("sanctions")}
-        if(p.role=="owner"||p.role=="moderator")item(list,"Жалобы","","!"){showStaff("reports")}
-        if(p.role=="owner"){item(list,"Апелляции пользователей","","!"){showStaff("appeals")};item(list,"Журнал действий","","≡"){showStaff("audit")};item(list,"Роли пользователей","","♟"){showStaff("roles")}}
-        item(list,"Выйти","","→"){val old=token;token=null;me=null;storage.clear();inbox=emptyList();last=emptyMap();showInbox();workers.execute{runCatching{if(old!=null)Api.request("/logout",old,JSONObject())}}}
+    internal fun showProfile(){
+        setup("profile","Профиль",false);val (_,list)=scroller(root)
+        renderProgressProfile(list)
+        val p=me
+        if(p==null)item(list,"Войти","Онлайн-аккаунт","→"){showAuth()}
+        else {
+            center(list,p.name+" · @"+p.login+"\n"+when(p.role){"owner"->"Владелец";"moderator"->"Модератор";else->"Участник"})
+            item(list,"Ограничения и апелляции","","!"){showStaff("sanctions")}
+            if(p.role=="owner"||p.role=="moderator")item(list,"Жалобы","","!"){showStaff("reports")}
+            if(p.role=="owner"){item(list,"Апелляции пользователей","","!"){showStaff("appeals")};item(list,"Журнал действий","","≡"){showStaff("audit")};item(list,"Роли пользователей","","♟"){showStaff("roles")}}
+            item(list,"Выйти","","→"){val old=token;token=null;me=null;storage.clear();progress.select(null);inbox=emptyList();last=emptyMap();showInbox();workers.execute{runCatching{if(old!=null)Api.request("/logout",old,JSONObject())}}}
+        }
+        tabs("profile")
     }
-    private fun showStaff(mode:String){
+    internal fun tabs(selected:String){
+        val bar=row().apply{setBackgroundColor(panel)}
+        val names=listOf("inbox" to "Чаты","games" to "Игры","world" to "Мир","school" to "Школа","profile" to "Профиль")
+        for((key,label) in names){
+            val button=small(label){if(screen!=key)when(key){"inbox"->showInbox();"games"->showGames();"world"->showWorld();"school"->showSchool();else->showProfile()}}
+            button.textSize=13f;button.setPadding(0,dp(14),0,dp(14));button.setTextColor(if(key==selected)accent else secondary)
+            bar.addView(button,LinearLayout.LayoutParams(0,-2,1f))
+        }
+        root.addView(bar)
+    }
+    internal fun showStaff(mode:String){
         val t=token?:return;setup("staff",when(mode){"reports"->"Жалобы";"appeals"->"Апелляции";"roles"->"Роли";"audit"->"Журнал";else->"Ограничения"})
         val (_,list)=scroller(root);val path=when(mode){"reports"->"/moderation/reports";"appeals"->"/moderation/appeals";"roles"->"/people";"audit"->"/owner/audit";else->"/sanctions"}
         fun send(p:String,body:JSONObject){work({_:String->showStaff(mode)}){Api.request(p,t,body)}}
@@ -223,25 +248,31 @@ class MainActivity:Activity() {
             }
         }){JSONArray(Api.request(path,t)).objects()}
     }
-    private fun showAI(){
-        val bar=setup("ai","ИИ-помощник");bar.addView(small("⋮"){if(!aiBusy)AlertDialog.Builder(this).setItems(arrayOf("Очистить историю","Удалить модель")){_,i->if(i==0){aiLines.clear();ai.save(aiLines);showAI()}else{ai.remove();consent=false;showAI()}}.show()})
+    internal fun showAI(){
+        val bar=setup("ai","ИИ-помощник");bar.addView(small("⋮"){if(!aiBusy)AlertDialog.Builder(this).setItems(arrayOf("Выбрать модель","Очистить историю","Удалить модель")){_,i->when(i){0->selectModel();1->{aiLines.clear();ai.save(aiLines);showAI()};else->{ai.remove();consent=false;showAI()}}}.show()})
         aiLines=ai.history().toMutableList()
         val (scroll,list)=scroller(root);aiScroll=scroll;aiList=list
         aiStatus=txt("",13,secondary).apply{setPadding(dp(14),dp(6),dp(14),dp(6))};root.addView(aiStatus)
         val stop=small("Стоп"){stopAI()}.apply{visibility=View.GONE};root.addView(stop)
-        if(!ai.installed()){center(list,"Qwen 2.5 · 429 МБ\nПосле загрузки работает без интернета.");val b=action("Скачать модель"){checkAI(true){d->startAI(true,d,null,stop)}};root.addView(b);aiSend=b}
+        if(!ai.installed(choice)){center(list,choice.title+"\nПосле загрузки работает без интернета.");list.addView(small("Выбрать модель"){selectModel()});val b=action("Скачать модель"){checkAI(true){d->startAI(true,d,null,stop)}};root.addView(b);aiSend=b}
         else {renderAI();aiSend=composer(root){text,input->if(text.length>800){alert("Не более 800 символов.");return@composer}
             checkAI(false){d->aiLines.add(AILine(true,text));ai.save(aiLines);input.text.clear();renderAI();startAI(false,d,text,stop)}
         }}
+    }
+    private fun selectModel(){
+        if(aiBusy)return
+        AlertDialog.Builder(this).setTitle("Модель").setSingleChoiceItems(ModelChoice.values().map{it.title}.toTypedArray(),choice.ordinal){dialog,index->
+            choice=ModelChoice.values()[index];ai.choose(choice);consent=false;dialog.dismiss();showAI()
+        }.setNegativeButton("Отмена",null).show()
     }
     private fun renderAI(){val list=aiList?:return;list.removeAllViews();if(aiLines.isEmpty())center(list,"Задайте вопрос")
         aiLines.forEach{line->bubble(list,line.text,line.own){copy(line.text)}};aiScroll?.post{aiScroll?.fullScroll(View.FOCUS_DOWN)}}
     private fun checkAI(download:Boolean,run:(Device)->Unit){
         if(aiBusy)return;val d=ai.device()
-        if(d.blocked){alert("Недостаточно памяти или телефон перегрет. Закройте другие приложения и дайте телефону остыть.");return}
-        if(download&&d.disk<LocalAI.bytes+250000000){alert("Освободите не менее 700 МБ.");return}
-        if(!consent||download||d.weak){AlertDialog.Builder(this).setTitle(if(d.weak)"Телефон может не справиться" else "Локальный ИИ")
-            .setMessage("ОЗУ: ${d.total} МБ, свободно ${d.free} МБ. "+(if(download)"Скачать 429 МБ? "else "")+"Возможны нагрев, медленные ответы и повышенный расход батареи.")
+        if(d.blocked(choice,download)){alert("Недостаточно памяти или телефон перегрет. Выберите лёгкую модель или закройте другие приложения и дайте телефону остыть.");return}
+        if(download&&d.disk<choice.bytes+250000000){alert("Недостаточно свободного места для загрузки.");return}
+        if(!consent||download||d.weak(choice)){AlertDialog.Builder(this).setTitle(if(d.weak(choice))"Телефон может не справиться" else "Локальный ИИ")
+            .setMessage("ОЗУ: ${d.total} МБ, свободно ${d.free} МБ. "+(if(download)"Скачать "+choice.title+"? Старая модель будет заменена после проверки. "else "")+"Возможны нагрев, медленные ответы и повышенный расход батареи.")
             .setNegativeButton("Отмена",null).setPositiveButton("Продолжить"){_,_->consent=true;run(d)}.show()}else run(d)
     }
     private fun startAI(download:Boolean,d:Device,text:String?,stop:View){
@@ -249,8 +280,8 @@ class MainActivity:Activity() {
         aiStatus?.text=if(download)"Скачивание…" else "Думает…";val lines=aiLines.toList()
         aiWorker.execute{
             try {
-                if(download){ai.download{p->main.post{if(!aiStopped)aiStatus?.text="Скачивание: $p%"}};main.post{aiBusy=false;if(!isFinishing)showAI()}}
-                else {val answer=ai.reply(lines,if(d.weak)2 else 3);main.post{aiBusy=false;if(!aiStopped&&!isFinishing){aiLines.add(AILine(false,answer));runCatching{ai.save(aiLines)};renderAI()};aiStatus?.text="";aiSend?.isEnabled=true;stop.visibility=View.GONE}}
+                if(download){ai.download(choice){p->main.post{if(!aiStopped)aiStatus?.text="Скачивание: $p%"}};main.post{aiBusy=false;if(!isFinishing)showAI()}}
+                else {val answer=ai.reply(lines,if(d.weak(choice))2 else 3,choice);main.post{aiBusy=false;if(!aiStopped&&!isFinishing){aiLines.add(AILine(false,answer));runCatching{ai.save(aiLines)};renderAI()};aiStatus?.text="";aiSend?.isEnabled=true;stop.visibility=View.GONE}}
             }catch(t:Throwable){main.post{aiBusy=false;aiStatus?.text=if(aiStopped)"Остановлено"else t.message?:"Ошибка ИИ";aiSend?.isEnabled=true;stop.visibility=View.GONE}}
         }
     }

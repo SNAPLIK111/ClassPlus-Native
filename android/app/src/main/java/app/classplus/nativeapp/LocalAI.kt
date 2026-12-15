@@ -18,9 +18,15 @@ object NativeAI {
     external fun generate(path:ByteArray,prompt:ByteArray,threads:Int):ByteArray?
 }
 data class AILine(val own:Boolean,val text:String)
+enum class ModelChoice(val title:String,val bytes:Long,val hash:String,val url:String,val minimumRAM:Long,val recommendedRAM:Long) {
+    STRONG("Qwen3 1.7B · 1,67 ГБ",1673006784L,"0291773ce268bde3399b600674992e2085d828848377808805e149040a7d6578",
+        "https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/e8e713d99f327fd01e47f1992a910a9e4cacf312/Qwen3-1.7B-Q6_K.gguf",3500,5500),
+    LITE("Qwen2.5 0.5B · 429 МБ",428730208L,"7671c0c304e6ce5a7fc577bcb12aba01e2c155cc2efd29b2213c95b18edaf6ed",
+        "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/12145bd1d629190a4d44254073650877954d02c9/qwen2.5-0.5b-instruct-q4_0.gguf",1800,3800)
+}
 data class Device(val total:Long,val free:Long,val disk:Long,val hot:Boolean) {
-    val blocked get()= total<1800 || free<350 || hot
-    val weak get()=total<3800 || free<900
+    fun blocked(model:ModelChoice, downloading:Boolean)= total<model.minimumRAM || (!downloading && free<(if(model==ModelChoice.STRONG) 1100 else 350)) || hot
+    fun weak(model:ModelChoice)=total<model.recommendedRAM || free<(if(model==ModelChoice.STRONG) 2300 else 900)
 }
 class LocalAI(private val context:Context) {
     private val root=File(context.filesDir,"ai").apply{mkdirs()}
@@ -28,12 +34,11 @@ class LocalAI(private val context:Context) {
     private val history=File(root,"history.json")
     private val cancelled=AtomicBoolean(false)
     @Volatile private var downloader:HttpURLConnection?=null
-    companion object {
-        const val bytes=428730208L
-        const val hash="7671c0c304e6ce5a7fc577bcb12aba01e2c155cc2efd29b2213c95b18edaf6ed"
-        const val url="https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/12145bd1d629190a4d44254073650877954d02c9/qwen2.5-0.5b-instruct-q4_0.gguf"
-    }
-    fun installed()=file.length()==bytes
+    private val prefs=context.getSharedPreferences("ai_settings",Context.MODE_PRIVATE)
+    fun preferredChoice():ModelChoice=runCatching{ModelChoice.valueOf(prefs.getString("model","")?:"")}.getOrElse{if(device().total>=ModelChoice.STRONG.minimumRAM)ModelChoice.STRONG else ModelChoice.LITE}
+    fun choose(model:ModelChoice){prefs.edit().putString("model",model.name).apply()}
+    fun installedChoice()=ModelChoice.values().firstOrNull{file.length()==it.bytes}
+    fun installed(model:ModelChoice)=installedChoice()==model
     fun device():Device {
         val memory=ActivityManager.MemoryInfo()
         (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
@@ -43,7 +48,8 @@ class LocalAI(private val context:Context) {
     }
     fun reset(){cancelled.set(false)}
     fun cancel(){cancelled.set(true);downloader?.disconnect();runCatching{NativeAI.cancel()}}
-    fun download(progress:(Int)->Unit) {
+    fun download(model:ModelChoice,progress:(Int)->Unit) {
+        val bytes=model.bytes;val hash=model.hash;val url=model.url
         val tmp=File(root,"qwen.part")
         val digest=MessageDigest.getInstance("SHA-256")
         var next=URL(url);var count=0L
@@ -79,12 +85,12 @@ class LocalAI(private val context:Context) {
     fun history():List<AILine> = runCatching{JSONArray(history.readText()).objects().map{AILine(it.getBoolean("own"),it.getString("text"))}}.getOrDefault(emptyList())
     fun save(lines:List<AILine>){val tmp=File(root,"history.tmp");tmp.writeText(JSONArray(lines.takeLast(100).map{json("own" to it.own,"text" to it.text)}).toString());if(!tmp.renameTo(history))throw Exception("Не удалось сохранить историю.")}
     fun remove(){file.delete()}
-    fun reply(lines:List<AILine>,threads:Int):String {
+    fun reply(lines:List<AILine>,threads:Int,model:ModelChoice):String {
         var budget=1000
         val selected=mutableListOf<AILine>()
         for(line in lines.asReversed()){if(line.text.length>budget)break;selected.add(0,line);budget-=line.text.length}
         val prompt="<|im_start|>system\nТы школьный помощник Класс+. Отвечай на языке пользователя. Если не знаешь ответ, скажи об этом.<|im_end|>\n"+
-            selected.joinToString(""){"<|im_start|>"+(if(it.own)"user" else "assistant")+"\n"+it.text.replace("<|im_start|>","").replace("<|im_end|>","")+"<|im_end|>\n"}+"<|im_start|>assistant\n"
+            selected.joinToString(""){"<|im_start|>"+(if(it.own)"user" else "assistant")+"\n"+it.text.replace("<|im_start|>","").replace("<|im_end|>","")+"<|im_end|>\n"}+"<|im_start|>assistant\n"+(if(model==ModelChoice.STRONG) "<think>\n\n</think>\n\n" else "")
         NativeAI.reset()
         if(cancelled.get())throw Exception("Отменено.")
         val result=NativeAI.generate((file.absolutePath+"\u0000").toByteArray(Charsets.UTF_8),(prompt+"\u0000").toByteArray(Charsets.UTF_8),threads)

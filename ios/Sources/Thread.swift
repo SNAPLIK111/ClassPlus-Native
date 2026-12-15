@@ -109,6 +109,7 @@ struct ThreadView: View {
         }
         .background(cpBackground)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
         .toolbar { ToolbarItem(placement: .principal) { peerTitle } }
         .task {
             while !Task.isCancelled && session.me != nil {

@@ -65,7 +65,7 @@ extern "C" char *cp_generate(const char *path, const char *prompt, int threads, 
         llama_sampler_chain_add(sampler.get(), llama_sampler_init_temp(0.65f));
         llama_sampler_chain_add(sampler.get(), llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
         std::string result;
-        for (int i = 0; i < std::min(192, 1534-n); ++i) {
+        for (int i = 0; i < std::min(320, 1534-n); ++i) {
             if (cancelled.load()) return error("Остановлено.");
             auto token = llama_sampler_sample(sampler.get(), ctx.get(), -1);
             if (llama_vocab_is_eog(vocab, token)) break;

@@ -1,0 +1,49 @@
+import SwiftUI
+
+struct AchievementsView: View {
+    @ObservedObject var progress: LocalProgress
+    var body: some View {
+        List {
+            badge("Первая победа", progress.data.wins >= 1, "Победите в одиночной игре.")
+            badge("Пять побед", progress.data.wins >= 5, "Выиграйте пять раз.")
+            badge("Уровень 5", progress.data.level >= 5, "Получите 400 XP.")
+            badge("Накопления", progress.data.coins >= 100, "Соберите 100 монет.")
+        }.navigationTitle("Достижения")
+    }
+    func badge(_ title:String,_ done:Bool,_ detail:String) -> some View {
+        HStack {
+            Image(systemName:done ? "trophy.fill" : "lock").foregroundStyle(done ? Color.yellow : Color.secondary).font(.title2)
+            VStack(alignment:.leading) { Text(title).bold();Text(detail).font(.caption).foregroundStyle(.secondary) }
+            Spacer()
+            if done { Image(systemName:"checkmark.circle.fill").foregroundStyle(cpAccent) }
+        }
+    }
+}
+struct SettingsView: View {
+    @ObservedObject var session: Session
+    @State private var status=""
+    @State private var busy=false
+    var body: some View {
+        Form {
+            Section("Сервер") {
+                Text(API.base).font(.footnote).textSelection(.enabled)
+                Button("Проверить соединение") { Task {
+                    busy=true;defer{busy=false}
+                    do {
+                        let data=try await API.request("/health")
+                        let json=try JSONSerialization.jsonObject(with:data) as? [String:Any]
+                        status=(json?["online_games"] as? Bool == true) ? "Подключено · онлайн-игры доступны" : "Подключено · нужен сервер 2.1 для игр"
+                    } catch { status=error.localizedDescription }
+                }}.disabled(busy)
+                if busy { ProgressView() }
+                if !status.isEmpty {Text(status).font(.subheadline)}
+            }
+            Section("Нейросеть") {
+                Text(Model.installedChoice?.title ?? "Не загружена")
+                Text("Выбор и удаление модели — в меню чата ИИ.").font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Хранилище") { Text("Мир, школа и опыт сохраняются локально. Сообщения и онлайн-партии хранятся на сервере.").font(.subheadline) }
+            Text("Класс+ · 2.1.0").foregroundStyle(.secondary)
+        }.navigationTitle("Настройки")
+    }
+}

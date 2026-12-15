@@ -13,3 +13,23 @@ for p in root.rglob('*'):
         assert not re.search(r'godot_cpp|godotengine|io\.flutter|WKWebView|android\.webkit|libgodot|libflutter',s,re.I), str(p)
 assert len(list((root/'.github/workflows').glob('*.yml')))==1
 print('PASS: native sources, no game engine, Flutter or embedded browser.')
+
+# Confirm matching model manifests, app version and restored screens.
+import hashlib,json
+for name in ("Progress","World","Games","School","OnlineGames","Settings","Profile"):
+    assert (root/f"ios/Sources/{name}.swift").is_file(),name
+    assert (root/f"android/app/src/main/java/app/classplus/nativeapp/{name}.kt").is_file() or name=="Settings",name
+for source in (root/"ios/Sources/LocalAI.swift",root/"android/app/src/main/java/app/classplus/nativeapp/LocalAI.kt"):
+    s=source.read_text()
+    assert "1673006784" in s and "0291773ce268bde3399b600674992e2085d828848377808805e149040a7d6578" in s
+    assert "e8e713d99f327fd01e47f1992a910a9e4cacf312" in s and "428730208" in s
+    assert "<think>" in s and "</think>" in s
+for kind,count in (("room",2),("hero",3),("avatar",3)):
+    for i in range(count):
+        name=f"{kind}{i}"
+        a=root/f"ios/Sources/Assets.xcassets/{name}.imageset/{name}.png"
+        b=root/f"android/app/src/main/res/drawable-nodpi/{name}.png"
+        assert a.read_bytes()==b.read_bytes()
+assert '2.1.0' in (root/'ios/project.yml').read_text()
+assert '2.1.0' in (root/'android/app/build.gradle.kts').read_text()
+print('PASS: restored native modules, mirrored assets and model manifest.')
