@@ -1,0 +1,91 @@
+name: ClassPlus - NATIVE (Swift + Kotlin)
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: "Platform"
+        type: choice
+        required: true
+        default: iphone
+        options:
+          - iphone
+          - android
+          - both
+permissions:
+  contents: read
+jobs:
+  iphone:
+    if: inputs.platform == 'both' || inputs.platform == 'iphone'
+    name: iPhone - SwiftUI (native)
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Native source check
+        run: python3 tools/verify_native.py
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.2.app/Contents/Developer
+          xcodebuild -version
+      - name: Build local AI library
+        run: bash native/build-ios.sh
+      - name: Generate native Xcode project
+        run: |
+          brew install xcodegen
+          cd ios
+          xcodegen generate
+      - name: Compile SwiftUI application
+        run: |
+          cd ios
+          xcodebuild -project ClassPlusNative.xcodeproj -scheme ClassPlusNative -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Verify native app and package IPA
+        run: |
+          set -euo pipefail
+          app=ios/build/Build/Products/Release-iphoneos/ClassPlusNative.app
+          test -f "$app/ClassPlusNative"
+          /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist" | grep -Fx app.classplus.native
+          if [ -n "$(find "$app" \( -iname '*godot*' -o -iname '*flutter*' -o -iname '*.pck' \) -print -quit)" ]; then exit 1; fi
+          mkdir -p "$RUNNER_TEMP/package/Payload" dist
+          ditto "$app" "$RUNNER_TEMP/package/Payload/ClassPlusNative.app"
+          cd "$RUNNER_TEMP/package"
+          zip -qry "$GITHUB_WORKSPACE/dist/ClassPlus-NATIVE-iPhone.ipa" Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClassPlus-NATIVE-iPhone
+          path: dist/ClassPlus-NATIVE-iPhone.ipa
+          if-no-files-found: error
+  android:
+    if: inputs.platform == 'both' || inputs.platform == 'android'
+    name: Android - Kotlin (native)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Native source check
+        run: python3 tools/verify_native.py
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+      - name: Compile native APK
+        working-directory: android
+        run: gradle :app:assembleRelease --no-daemon --stacktrace
+      - name: Verify native APK
+        run: |
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          unzip -Z1 "$apk" > /tmp/apk-files.txt
+          grep -Fx 'lib/arm64-v8a/libclassplus_ai.so' /tmp/apk-files.txt
+          if grep -Ei 'godot|libflutter|flutter_assets|\.pck$' /tmp/apk-files.txt; then exit 1; fi
+          mkdir -p dist
+          cp "$apk" dist/ClassPlus-NATIVE-Android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClassPlus-NATIVE-Android
+          path: dist/ClassPlus-NATIVE-Android.apk
+          if-no-files-found: error
