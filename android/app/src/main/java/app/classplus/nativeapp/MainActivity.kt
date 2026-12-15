@@ -37,6 +37,7 @@ class MainActivity:Activity() {
     private var aiLines=mutableListOf<AILine>()
     private var choice=ModelChoice.STRONG
     private var inbox=emptyList<Person>();private var last=emptyMap<Int,Msg>();private var peer:Person?=null
+    private var groupList=emptyList<ChatGroup>();private var groupError="";private var inboxFilter="Все"
     private val poll=object:Runnable{override fun run(){if(aiBusy&&!aiStopped&&ai.device().hot){stopAI();toast("ИИ остановлен: телефон перегрет.")};if(!paused&&!activeLoad){if(screen=="thread")refreshThread();onlineRefresh?.invoke()};main.postDelayed(this,4000)}}
     private var threadList:LinearLayout?=null;private var threadScroll:ScrollView?=null;private var lastMessage:Int?=null
     private var inboxList:LinearLayout?=null;private var inboxQuery:EditText?=null
@@ -69,9 +70,11 @@ class MainActivity:Activity() {
         parent.addView(scroll,weight());return Pair(scroll,list)
     }
     internal fun center(list:LinearLayout,s:String){list.addView(txt(s,16,secondary).apply{gravity=Gravity.CENTER;setPadding(dp(20),dp(40),dp(20),dp(20))})}
-    internal fun item(parent:LinearLayout,name:String,subtitle:String,icon:String,run:()->Unit) {
+    internal fun item(parent:LinearLayout,name:String,subtitle:String,icon:String,photo:String?=null,run:()->Unit) {
         val r=row().apply{setPadding(dp(16),dp(13),dp(14),dp(13));setOnClickListener{run()};isClickable=true;isFocusable=true}
-        r.addView(txt(icon,21,accent,true).apply{background=rounded(panel,17);gravity=Gravity.CENTER},LinearLayout.LayoutParams(dp(50),dp(50)))
+        val image=decodeAvatar(photo)
+        val iconView=if(image!=null) ImageView(this).apply{setImageBitmap(image);scaleType=ImageView.ScaleType.CENTER_CROP;background=rounded(panel,17);clipToOutline=true} else txt(icon,21,accent,true).apply{background=rounded(panel,17);gravity=Gravity.CENTER}
+        r.addView(iconView,LinearLayout.LayoutParams(dp(50),dp(50)))
         val c=col().apply{setPadding(dp(13),0,0,0)}
         c.addView(txt(name,17,Color.WHITE,true));c.addView(txt(subtitle,14,secondary).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
         r.addView(c,LinearLayout.LayoutParams(0,-2,1f));parent.addView(r)
@@ -97,35 +100,61 @@ class MainActivity:Activity() {
             }
         }}
     }
+    @Deprecated("Photo picker activity result")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:android.content.Intent?){
+        super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode==AVATAR_REQUEST && resultCode==RESULT_OK) data?.data?.let{processAvatar(it)}
+    }
     override fun onResume(){super.onResume();paused=false}
     override fun onPause(){super.onPause();paused=true;if(aiBusy)stopAI()}
     override fun onTrimMemory(level:Int){super.onTrimMemory(level);if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW&&aiBusy)stopAI()}
     override fun onDestroy(){main.removeCallbacksAndMessages(null);if(aiBusy)ai.cancel();workers.shutdownNow();aiWorker.shutdown();super.onDestroy()}
     @Deprecated("Native navigation")
-    override fun onBackPressed(){when(screen){"inbox"->super.onBackPressed();"ai"->if(aiBusy){stopAI()}else showInbox();"staff","settings","achievements"->showProfile();"board","quiz","onlineGames"->showGames();"onlineBoard"->showOnlineGames();"notes","formulas"->showSchool();else->showInbox()}}
+    override fun onBackPressed(){when(screen){"inbox"->super.onBackPressed();"ai"->if(aiBusy){stopAI()}else showInbox();"staff","settings","achievements"->showProfile();"board","quiz","onlineGames","memory","tiles","snake","rps"->showGames();"onlineBoard"->showOnlineGames();"notes","formulas"->showSchool();"school"->showProfile();"newGroup","group","groupInfo","groupInvite"->showInbox();else->showInbox()}}
     internal fun showInbox(){
-        val bar=setup("inbox","Класс+",false)
-        if(me!=null)bar.addView(small("＋"){showPeople()})
-        
+        val bar=setup("inbox","Чаты",false)
+        if(me!=null)bar.addView(small("+"){AlertDialog.Builder(this).setItems(arrayOf("Личное сообщение","Создать группу")){_,i->if(i==0)showPeople()else showCreateGroup()}.show()})
         val q=edit("Поиск по чатам");inboxQuery=q
-        if(me!=null)root.addView(q,LinearLayout.LayoutParams(-1,-2).apply{setMargins(dp(15),0,dp(15),dp(10))})
+        if(me!=null){
+            root.addView(q,LinearLayout.LayoutParams(-1,-2).apply{setMargins(dp(15),0,dp(15),dp(10))})
+            val filters=row()
+            for(f in listOf("Все","Личные","Группы")){
+                val b=small(f){inboxFilter=f;renderInbox();for(i in 0 until filters.childCount){(filters.getChildAt(i) as TextView).setTextColor(if((filters.getChildAt(i) as TextView).text==f)accent else secondary)}}
+                b.setTextColor(if(f==inboxFilter)accent else secondary);filters.addView(b,LinearLayout.LayoutParams(0,-2,1f))
+            }
+            root.addView(filters)
+        }
         val (_,list)=scroller(root);inboxList=list
         q.addTextChangedListener(object:android.text.TextWatcher{override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){};override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){renderInbox()};override fun afterTextChanged(s:android.text.Editable?){}})
-        renderInbox();tabs("inbox");if(me!=null)refreshInbox()
+        renderInbox();tabs("inbox")
+        if(me!=null){refreshInbox();onlineRefresh={refreshInbox()}}
     }
     private fun renderInbox(){
         val list=inboxList?:return;if(screen!="inbox")return;list.removeAllViews()
         val q=inboxQuery?.text.toString().trim()
-        if(q.isEmpty()||"ИИ-помощник".contains(q,true))item(list,"ИИ-помощник","На устройстве","✦"){showAI()}
         if(me==null){center(list,"Войдите для переписки");list.addView(action("Войти"){showAuth()});return}
-        val dialogs=inbox.filter{last.containsKey(it.id)&&(q.isEmpty()||it.name.contains(q,true)||it.login.contains(q,true)||last[it.id]!!.text.contains(q,true))}.sortedByDescending{last[it.id]!!.created}
-        dialogs.forEach{p->item(list,p.name,last[p.id]!!.text,p.name.take(1).uppercase()){showThread(p)}}
-        if(dialogs.isEmpty())center(list,if(activeLoad)"Загрузка…" else "Пока нет диалогов")
+        var count=0
+        if(inboxFilter!="Личные"){
+            if(groupError.isNotEmpty())list.addView(txt(groupError,14,secondary).apply{setPadding(dp(16),dp(8),dp(16),dp(8))})
+            val groups=groupList.filter{q.isEmpty()||it.title.contains(q,true)||it.lastText.contains(q,true)}
+            if(groups.isNotEmpty())list.addView(txt("Группы",14,secondary,true).apply{setPadding(dp(16),dp(8),dp(16),0)})
+            groups.forEach{g->item(list,g.title,if(g.state=="pending")"Приглашение от "+g.ownerName else g.lastText.ifEmpty{"${g.memberCount} участников"},"◎"){showGroup(g)};count++}
+        }
+        if(inboxFilter!="Группы"){
+            val dialogs=inbox.filter{last.containsKey(it.id)&&(q.isEmpty()||it.name.contains(q,true)||it.login.contains(q,true)||last[it.id]!!.text.contains(q,true))}.sortedByDescending{last[it.id]!!.created}
+            if(dialogs.isNotEmpty())list.addView(txt("Личные",14,secondary,true).apply{setPadding(dp(16),dp(8),dp(16),0)})
+            dialogs.forEach{p->item(list,p.name,last[p.id]!!.text,p.name.take(1).uppercase(),p.avatar){showThread(p)};count++}
+        }
+        if(count==0)center(list,if(activeLoad)"Загрузка…" else "Пока нет чатов. Нажмите +.")
     }
     private fun refreshInbox(){
-        val t=token?:return;if(activeLoad)return;activeLoad=true;renderInbox()
-        work({r:Pair<List<Person>,Map<Int,Msg>>->activeLoad=false;inbox=r.first;last=r.second;renderInbox()}){
-            val p=Api.people(t);Pair(p,p.mapNotNull{person->Api.messages(t,person.id).lastOrNull()?.let{Pair(person.id,it)}}.toMap())
+        val t=token?:return;if(activeLoad)return;activeLoad=true
+        val e=epoch
+        workers.execute{
+            try {
+                val r=loadInbox(t)
+                main.post {if(epoch==e&&token==t&&!isFinishing){activeLoad=false;inbox=r.people;last=r.latest;groupList=r.groups;groupError=r.groupError;renderInbox()}}
+            } catch(err:Throwable){main.post{if(epoch==e&&!isFinishing){activeLoad=false;groupError=err.message?:"Ошибка соединения";renderInbox()}}}
         }
     }
     internal fun showAuth(register:Boolean=false){
@@ -141,7 +170,7 @@ class MainActivity:Activity() {
             if(l.isEmpty()||p.isEmpty()||(register&&n.length<2)){alert("Заполните все поля.");return@action}
             activeLoad=true
             val body=if(register)json("login" to l,"password" to p,"name" to n)else json("login" to l,"password" to p)
-            work({j:JSONObject->activeLoad=false;token=j.getString("token");me=Person.from(j.getJSONObject("user"));progress.select(me?.login);inbox=emptyList();last=emptyMap();showInbox()}){
+            work({j:JSONObject->activeLoad=false;token=j.getString("token");me=Person.from(j.getJSONObject("user"));progress.select(me?.login);inbox=emptyList();last=emptyMap();groupList=emptyList();groupError="";showInbox()}){
                 JSONObject(Api.request(if(register)"/register" else "/login",body=body)).also{storage.save(it.getString("token"))}
             }
         };c.addView(submit);space(c);c.addView(small(if(register)"У меня есть аккаунт" else "Создать аккаунт"){showAuth(!register)})
@@ -153,19 +182,19 @@ class MainActivity:Activity() {
         var version=0
         fun find(){
             val t=token?:return;val query=q.text.toString().trim();val v=++version
-            work({p:List<Person>->if(v==version){list.removeAllViews();p.forEach{person->item(list,person.name,"@"+person.login,person.name.take(1).uppercase()){showThread(person)}};if(p.isEmpty())center(list,"Пользователи не найдены")}}){Api.people(t,query)}
+            work({p:List<Person>->if(v==version){list.removeAllViews();p.forEach{person->item(list,person.name,"@"+person.login,person.name.take(1).uppercase(),person.avatar){showThread(person)}};if(p.isEmpty())center(list,"Пользователи не найдены")}}){Api.people(t,query)}
         }
         q.addTextChangedListener(object:android.text.TextWatcher{override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){};override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){};override fun afterTextChanged(s:android.text.Editable?){find()}})
         find()
     }
-    private fun composer(parent:LinearLayout,send:(String,EditText)->Unit):Button {
+    internal fun composer(parent:LinearLayout,send:(String,EditText)->Unit):Button {
         val r=row().apply{setPadding(dp(9),dp(7),dp(9),dp(7));setBackgroundColor(panel)}
         val input=edit("Сообщение").apply{maxLines=5;inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE;background=rounded(bg)}
         r.addView(input,LinearLayout.LayoutParams(0,-2,1f))
         val b=action("↑"){val s=input.text.toString().trim();if(s.isNotEmpty())send(s,input)}
         r.addView(b,LinearLayout.LayoutParams(dp(49),dp(48)).apply{leftMargin=dp(8)});parent.addView(r);return b
     }
-    private fun bubble(list:LinearLayout,text:String,own:Boolean,time:String="",hold:(()->Unit)?=null){
+    internal fun bubble(list:LinearLayout,text:String,own:Boolean,time:String="",hold:(()->Unit)?=null){
         val r=row().apply{gravity=if(own)Gravity.END else Gravity.START;setPadding(dp(13),dp(4),dp(13),dp(4))}
         val b=col().apply{background=rounded(if(own)Color.rgb(38,87,78)else panel,17);setPadding(dp(13),dp(9),dp(13),dp(7))}
         b.addView(txt(text,16).apply{maxWidth=(resources.displayMetrics.widthPixels*.72).toInt()})
@@ -173,7 +202,7 @@ class MainActivity:Activity() {
         if(hold!=null)b.setOnLongClickListener{hold();true}
         r.addView(b,LinearLayout.LayoutParams(-2,-2));list.addView(r)
     }
-    private fun copy(s:String){(getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Класс+",s));toast("Скопировано")}
+    internal fun copy(s:String){(getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Класс+",s));toast("Скопировано")}
     private fun showThread(p:Person){
         peer=p;lastMessage=null;setup("thread",p.name)
         val (scroll,list)=scroller(root);threadScroll=scroll;threadList=list
@@ -201,7 +230,7 @@ class MainActivity:Activity() {
             threadScroll?.post{threadScroll?.fullScroll(View.FOCUS_DOWN)}
         }){Api.messages(t,p.id)}
     }
-    private fun reason(title:String,send:(String)->Unit){
+    internal fun reason(title:String,send:(String)->Unit){
         val field=edit("Причина")
         AlertDialog.Builder(this).setTitle(title).setView(field).setNegativeButton("Отмена",null).setPositiveButton("Подтвердить"){_,_->if(field.text.toString().trim().length>=3)send(field.text.toString().trim())else toast("Укажите причину")}.show()
     }
@@ -215,15 +244,15 @@ class MainActivity:Activity() {
             item(list,"Ограничения и апелляции","","!"){showStaff("sanctions")}
             if(p.role=="owner"||p.role=="moderator")item(list,"Жалобы","","!"){showStaff("reports")}
             if(p.role=="owner"){item(list,"Апелляции пользователей","","!"){showStaff("appeals")};item(list,"Журнал действий","","≡"){showStaff("audit")};item(list,"Роли пользователей","","♟"){showStaff("roles")}}
-            item(list,"Выйти","","→"){val old=token;token=null;me=null;storage.clear();progress.select(null);inbox=emptyList();last=emptyMap();showInbox();workers.execute{runCatching{if(old!=null)Api.request("/logout",old,JSONObject())}}}
+            item(list,"Выйти","","→"){val old=token;token=null;me=null;storage.clear();progress.select(null);inbox=emptyList();last=emptyMap();groupList=emptyList();groupError="";showInbox();workers.execute{runCatching{if(old!=null)Api.request("/logout",old,JSONObject())}}}
         }
         tabs("profile")
     }
     internal fun tabs(selected:String){
         val bar=row().apply{setBackgroundColor(panel)}
-        val names=listOf("inbox" to "Чаты","games" to "Игры","world" to "Мир","school" to "Школа","profile" to "Профиль")
+        val names=listOf("inbox" to "Чаты","ai" to "Помощник","games" to "Игры","world" to "Мир","profile" to "Профиль")
         for((key,label) in names){
-            val button=small(label){if(screen!=key)when(key){"inbox"->showInbox();"games"->showGames();"world"->showWorld();"school"->showSchool();else->showProfile()}}
+            val button=small(label){if(screen!=key){if(aiBusy){toast("Сначала остановите помощника.");return@small};when(key){"inbox"->showInbox();"ai"->showAI();"games"->showGames();"world"->showWorld();else->showProfile()}}}
             button.textSize=13f;button.setPadding(0,dp(14),0,dp(14));button.setTextColor(if(key==selected)accent else secondary)
             bar.addView(button,LinearLayout.LayoutParams(0,-2,1f))
         }
@@ -249,7 +278,7 @@ class MainActivity:Activity() {
         }){JSONArray(Api.request(path,t)).objects()}
     }
     internal fun showAI(){
-        val bar=setup("ai","ИИ-помощник");bar.addView(small("⋮"){if(!aiBusy)AlertDialog.Builder(this).setItems(arrayOf("Выбрать модель","Очистить историю","Удалить модель")){_,i->when(i){0->selectModel();1->{aiLines.clear();ai.save(aiLines);showAI()};else->{ai.remove();consent=false;showAI()}}}.show()})
+        val bar=setup("ai","ИИ-помощник",false);bar.addView(small("⋮"){if(!aiBusy)AlertDialog.Builder(this).setItems(arrayOf("Выбрать модель","Очистить историю","Удалить модель")){_,i->when(i){0->selectModel();1->{aiLines.clear();ai.save(aiLines);showAI()};else->{ai.remove();consent=false;showAI()}}}.show()})
         aiLines=ai.history().toMutableList()
         val (scroll,list)=scroller(root);aiScroll=scroll;aiList=list
         aiStatus=txt("",13,secondary).apply{setPadding(dp(14),dp(6),dp(14),dp(6))};root.addView(aiStatus)
@@ -258,6 +287,7 @@ class MainActivity:Activity() {
         else {renderAI();aiSend=composer(root){text,input->if(text.length>800){alert("Не более 800 символов.");return@composer}
             checkAI(false){d->aiLines.add(AILine(true,text));ai.save(aiLines);input.text.clear();renderAI();startAI(false,d,text,stop)}
         }}
+        tabs("ai")
     }
     private fun selectModel(){
         if(aiBusy)return

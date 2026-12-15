@@ -75,21 +75,21 @@ enum Model {
         try JSONEncoder().encode(Array(lines.suffix(100))).write(to: historyFile, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
     static func prompt(_ lines: [AILine], choice: ModelChoice) -> String {
-        var kept: [AILine] = []; var remaining = 1000
+        var kept: [(String,String)] = []; var remaining = choice == .strong ? 3200 : 1600
         for line in lines.reversed() {
-            if line.text.count > remaining { break }
-            kept.insert(line, at: 0); remaining -= line.text.count
-        }
-        var prompt = "<|im_start|>system\nТы школьный помощник Класс+. Отвечай на языке пользователя. Если не знаешь ответ, скажи об этом.<|im_end|>\n"
-        for line in kept {
-            let role = line.own ? "user" : "assistant"
-            let clean = line.text.replacingOccurrences(of: "<|im_start|>", with: "")
+            if remaining < 100 { break }
+            let clean = String(line.text.prefix(min(remaining,line.own ? 1600 : 1000)))
+                .replacingOccurrences(of: "<|im_start|>", with: "")
                 .replacingOccurrences(of: "<|im_end|>", with: "")
-            prompt.append("<|im_start|>")
-            prompt.append(role)
-            prompt.append("\n")
-            prompt.append(clean)
-            prompt.append("<|im_end|>\n")
+                .replacingOccurrences(of: "<think>", with: "")
+                .replacingOccurrences(of: "</think>", with: "")
+            kept.insert((line.own ? "user" : "assistant",clean),at:0)
+            remaining -= clean.count + 24
+        }
+        while kept.first?.0 == "assistant" { kept.removeFirst() }
+        var prompt = "<|im_start|>system\nТы помощник Класс+. Учитывай предыдущие сообщения и последнюю просьбу. Отвечай на языке пользователя. Если вопрос связан с предыдущим, продолжай тему. Объясняй понятно и по существу, по шагам когда нужно. Не выдумывай факты; если не хватает важной информации, задай один уточняющий вопрос.<|im_end|>\n"
+        for (role,clean) in kept {
+            prompt.append("<|im_start|>"+role+"\n"+clean+"<|im_end|>\n")
         }
         prompt.append("<|im_start|>assistant\n")
         if choice == .strong { prompt.append("<think>\n\n</think>\n\n") }
@@ -233,7 +233,6 @@ struct AIView: View {
         } }
         .alert("Запустить нейросеть?", isPresented: $warning) { Button("Отмена", role: .cancel) {}; Button("Продолжить") { start() } } message: { Text(caution) }
         .onChange(of: choice) { selected in UserDefaults.standard.set(selected.rawValue,forKey:"ai.modelChoice"); consent = false; error = "" }
-        .toolbar(.hidden, for: .tabBar)
         .navigationBarBackButtonHidden(busy)
         .onChange(of: scenePhase) { phase in if phase != .active { stop() } }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in stop() }

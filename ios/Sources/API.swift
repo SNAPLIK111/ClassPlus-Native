@@ -8,6 +8,7 @@ struct Person: Codable, Identifiable, Hashable {
     let name: String
     let role: String
     let muted_until: Int?
+    let avatar: String?
     var staff: Bool { role == "owner" || role == "moderator" }
 }
 struct Message: Codable, Identifiable {
@@ -94,6 +95,12 @@ struct API {
             try SessionKey.save(reply.token)
             token = reply.token; me = reply.user
         } catch { self.error = error.localizedDescription }
+    }
+    func updateAvatar(_ value: String) async throws {
+        guard let token else { throw APIError(text:"Войдите в аккаунт.",status:401) }
+        do { let updated:Person = try await API.get("/profile/avatar",token:token,body:["image":value])
+            if self.token == token { me=updated }
+        } catch { handle(error);throw error }
     }
     func handle(_ error: Error) {
         if let e = error as? APIError, e.status == 401 { clear() }

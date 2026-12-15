@@ -1,20 +1,31 @@
 import SwiftUI
+import PhotosUI
+import UIKit
+import ImageIO
 
 struct ProfileView: View {
     @ObservedObject var session: Session
     @ObservedObject var progress: LocalProgress
     @State private var nickname = ""
     @State private var status = ""
+    @State private var selectedPhoto: PhotosPickerItem?
+    @State private var avatarBusy = false
     var body: some View {
         List {
             Section {
                 VStack(spacing: 10) {
-                    Image("avatar\(progress.data.avatar)").resizable().scaledToFit().frame(width: 92,height:92).clipShape(Circle())
+                    ProfilePhotoView(photo: session.me?.avatar ?? progress.data.photo, fallback: progress.data.avatar)
                     Text(progress.data.nickname.isEmpty ? (session.me?.name ?? "Игрок") : progress.data.nickname).font(.title2.bold())
                     Text("Уровень \(progress.data.level) · \(progress.data.xp%100)/100 XP").font(.subheadline)
                     ProgressView(value:Double(progress.data.xp%100),total:100)
                     HStack { Label("\(progress.data.coins)",systemImage:"circle.hexagongrid.fill"); Spacer(); Label("\(progress.data.wins)",systemImage:"trophy.fill"); Spacer(); Text("\(progress.data.xp) XP") }.font(.subheadline).foregroundStyle(cpAccent)
                 }.frame(maxWidth:.infinity).padding(.vertical,10)
+                PhotosPicker(selection:$selectedPhoto,matching:.images) { Label("Выбрать свою фотографию",systemImage:"photo") }.disabled(avatarBusy)
+                if !(session.me?.avatar ?? progress.data.photo ?? "").isEmpty {
+                    Button("Убрать фотографию",role:.destructive) { Task { await savePhoto("") } }.disabled(avatarBusy)
+                }
+                if avatarBusy { ProgressView() }
+                Text("Персонаж для мира").font(.caption).foregroundStyle(.secondary)
                 HStack {
                     ForEach(0..<3) { i in
                         Button { progress.data.avatar=i } label: {
@@ -29,11 +40,12 @@ struct ProfileView: View {
                     if (2...32).contains(cleaned.count) { progress.data.nickname=cleaned;status="Имя сохранено." } else { status="Имя: от 2 до 32 символов." }
                 }
                 if !status.isEmpty { Text(status).font(.caption).foregroundStyle(.secondary) }
+                NavigationLink("Школа и заметки") { SchoolView(progress:progress) }
                 NavigationLink("Достижения") { AchievementsView(progress:progress) }
                 NavigationLink("Настройки") { SettingsView(session:session) }
             }
             if let me = session.me {
-                HStack { Avatar(name: me.name); VStack(alignment: .leading) {
+                HStack { Avatar(name: me.name,photo:me.avatar); VStack(alignment: .leading) {
                     Text(me.name).font(.headline)
                     Text("@"+me.login).foregroundStyle(.secondary)
                     if me.staff { Text(me.role == "owner" ? "Владелец" : "Модератор").foregroundStyle(cpAccent) }
@@ -48,6 +60,29 @@ struct ProfileView: View {
                 Button("Выйти", role: .destructive) { Task { await session.signOut() } }
             } else { NavigationLink("Войти") { AuthView(session: session) } }
         }.navigationTitle("Профиль").onAppear { nickname=progress.data.nickname }.onChange(of:progress.data.nickname) { nickname=$0 }
+        .onChange(of:selectedPhoto) { item in
+            guard let item else { return }
+            Task {
+                avatarBusy=true
+                defer { avatarBusy=false; selectedPhoto=nil }
+                do {
+                    guard let data=try await item.loadTransferable(type:Data.self),let photo=AvatarEncoder.encode(data) else {
+                        status="Не удалось открыть фото.";return
+                    }
+                    await savePhoto(photo)
+                } catch { status=error.localizedDescription }
+            }
+        }
+    }
+    private func savePhoto(_ photo:String) async {
+        avatarBusy=true;defer{avatarBusy=false}
+        do {
+            if session.me != nil { try await session.updateAvatar(photo) }
+            else if session.token != nil { status="Для изменения сетевого фото нужно подключиться к серверу.";return }
+            else { progress.data.photo=photo }
+            status=photo.isEmpty ? "Фотография удалена." : "Фотография сохранена."
+        } catch { status=error.localizedDescription }
+
     }
 }
 struct StaffView: View {

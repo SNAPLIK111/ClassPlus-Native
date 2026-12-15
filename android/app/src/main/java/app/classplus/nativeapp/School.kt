@@ -12,7 +12,7 @@ import kotlin.math.sqrt
 
 private val days=listOf("Понедельник","Вторник","Среда","Четверг","Пятница","Суббота","Воскресенье")
 internal fun MainActivity.showSchool(homework:Boolean=true){
-    setup("school","Школа",false)
+    setup("school","Школа")
     val (_,list)=scroller(root);list.setPadding(dp(16),dp(8),dp(16),dp(16))
     val switch=row();switch.addView(action("Задания"){showSchool(true)},LinearLayout.LayoutParams(0,-2,1f));switch.addView(action("Расписание"){showSchool(false)},LinearLayout.LayoutParams(0,-2,1f));list.addView(switch);space(list)
     if(homework){
@@ -45,7 +45,6 @@ internal fun MainActivity.showSchool(homework:Boolean=true){
         list.addView(action("Добавить урок"){val s=subject.text.toString().trim();val t=time.text.toString().trim();if(s.isNotEmpty()&&t.isNotEmpty()){rows.add(json("day" to day.selectedItemPosition,"subject" to s.take(70),"time" to t.take(50)));progress.saveRows("lessons",rows);showSchool(false)}else alert("Заполните поля.")})
     }
     space(list,20);item(list,"Личные заметки","На устройстве","≡"){showNotes()};item(list,"Калькулятор формул","Квадратные уравнения","∑"){showFormula()}
-    tabs("school")
 }
 private fun MainActivity.confirmDelete(run:()->Unit){AlertDialog.Builder(this).setMessage("Удалить запись?").setNegativeButton("Отмена",null).setPositiveButton("Удалить"){_,_->run()}.show()}
 internal fun MainActivity.showNotes(){

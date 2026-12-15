@@ -7,6 +7,7 @@ from collections import defaultdict, deque
 from fastapi import FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 from games import init_games, register_games
+from messenger import init_messenger, register_messenger
 
 DB = Path(os.environ.get("CLASSPLUS_DB", "./classplus.sqlite3"))
 TTL = 7 * 86400
@@ -63,6 +64,7 @@ def init():
         CREATE INDEX IF NOT EXISTS messages_sender ON messages(sender,id);
         """)
         init_games(c)
+        init_messenger(c)
         owner=os.environ.get("OWNER_LOGIN","").strip().lower()
         password=os.environ.get("OWNER_PASSWORD","")
         if owner and password and not c.execute("SELECT id FROM users WHERE role='owner'").fetchone():
@@ -93,7 +95,7 @@ def user(c, token):
     row=c.execute("SELECT u.* FROM users u JOIN sessions s ON s.uid=u.id WHERE s.token_hash=? AND s.expires>?",(digest,now())).fetchone()
     if not row: fail(401,"Сессия истекла.")
     return row
-def public(row): return {"id":row["id"],"login":row["login"],"name":row["name"],"role":row["role"],"muted_until":row["muted_until"]}
+def public(row): return {"id":row["id"],"login":row["login"],"name":row["name"],"role":row["role"],"muted_until":row["muted_until"],"avatar":row["avatar"]}
 def issue(c, row):
     token=secrets.token_urlsafe(36)
     c.execute("DELETE FROM sessions WHERE expires<=?",(now(),))
@@ -112,7 +114,7 @@ def recompute_mute(c, uid):
 async def lifespan(app):
     init()
     yield
-app=FastAPI(title="Class+ API",version="2.1.0",lifespan=lifespan)
+app=FastAPI(title="Class+ API",version="2.2.0",lifespan=lifespan)
 
 class Registration(BaseModel):
     login:str=Field(min_length=3,max_length=24)
@@ -141,7 +143,7 @@ class Role(BaseModel):
     role:str
 
 @app.get("/health")
-def health():return {"ok":True,"version":"2.1.0","online_games":True}
+def health():return {"ok":True,"version":"2.2.0","online_games":True,"groups":True,"avatars":True}
 @app.post("/register")
 def register(data:Registration,request:Request):
     rate_limit(request,"register",15,300)
@@ -178,7 +180,7 @@ def people(authorization:str=Header(default=""),q:str=""):
 def messages(peer:int,authorization:str=Header(default="")):
     with tx() as c:
         u=user(c,authorization)
-        return [dict(r) for r in reversed(c.execute("SELECT * FROM messages WHERE (sender=? AND recipient=?) OR (sender=? AND recipient=?) ORDER BY id DESC LIMIT 100",(u["id"],peer,peer,u["id"])).fetchall())]
+        return [dict(r) for r in reversed(c.execute("SELECT * FROM messages WHERE group_id IS NULL AND ((sender=? AND recipient=?) OR (sender=? AND recipient=?)) ORDER BY id DESC LIMIT 100",(u["id"],peer,peer,u["id"])).fetchall())]
 @app.post("/messages")
 def send(data:Message,authorization:str=Header(default="")):
     with tx() as c:
@@ -193,7 +195,10 @@ def send(data:Message,authorization:str=Header(default="")):
 def report(data:Report,authorization:str=Header(default="")):
     with tx() as c:
         u=user(c,authorization)
-        m=c.execute("SELECT * FROM messages WHERE id=? AND recipient=?",(data.message_id,u["id"])).fetchone()
+        m=c.execute("""SELECT * FROM messages WHERE id=? AND sender<>? AND
+            ((group_id IS NULL AND recipient=?) OR (group_id IS NOT NULL AND EXISTS
+            (SELECT 1 FROM group_members WHERE gid=messages.group_id AND uid=? AND state='active')))""",
+            (data.message_id,u["id"],u["id"],u["id"])).fetchone()
         if not m:fail(404,"Доступное для жалобы сообщение не найдено.")
         if c.execute("SELECT id FROM reports WHERE message_id=? AND reporter=?",(data.message_id,u["id"])).fetchone():fail(409,"Жалоба уже отправлена.")
         rid=c.execute("INSERT INTO reports(message_id,reporter,reason,created) VALUES(?,?,?,?)",(m["id"],u["id"],data.reason,now())).lastrowid
@@ -267,3 +272,5 @@ def journal(authorization:str=Header(default="")):
         return [dict(r) for r in c.execute("SELECT a.*,u.login FROM audit a JOIN users u ON u.id=a.actor ORDER BY a.id DESC LIMIT 200")]
 
 register_games(app,tx,user,fail,now)
+
+register_messenger(app,tx,user,public,fail,now)

@@ -86,11 +86,16 @@ class LocalAI(private val context:Context) {
     fun save(lines:List<AILine>){val tmp=File(root,"history.tmp");tmp.writeText(JSONArray(lines.takeLast(100).map{json("own" to it.own,"text" to it.text)}).toString());if(!tmp.renameTo(history))throw Exception("Не удалось сохранить историю.")}
     fun remove(){file.delete()}
     fun reply(lines:List<AILine>,threads:Int,model:ModelChoice):String {
-        var budget=1000
-        val selected=mutableListOf<AILine>()
-        for(line in lines.asReversed()){if(line.text.length>budget)break;selected.add(0,line);budget-=line.text.length}
-        val prompt="<|im_start|>system\nТы школьный помощник Класс+. Отвечай на языке пользователя. Если не знаешь ответ, скажи об этом.<|im_end|>\n"+
-            selected.joinToString(""){"<|im_start|>"+(if(it.own)"user" else "assistant")+"\n"+it.text.replace("<|im_start|>","").replace("<|im_end|>","")+"<|im_end|>\n"}+"<|im_start|>assistant\n"+(if(model==ModelChoice.STRONG) "<think>\n\n</think>\n\n" else "")
+        var budget=if(model==ModelChoice.STRONG)3200 else 1600
+        val selected=mutableListOf<Pair<String,String>>()
+        for(line in lines.asReversed()){
+            if(budget<100)break
+            val clean=line.text.take(minOf(budget,if(line.own)1600 else 1000)).replace("<|im_start|>","").replace("<|im_end|>","").replace("<think>","").replace("</think>","")
+            selected.add(0,(if(line.own)"user" else "assistant") to clean);budget-=clean.length+24
+        }
+        while(selected.firstOrNull()?.first=="assistant")selected.removeAt(0)
+        val prompt="<|im_start|>system\nТы помощник Класс+. Учитывай предыдущие сообщения и последнюю просьбу. Отвечай на языке пользователя. Если вопрос связан с предыдущим, продолжай тему. Объясняй понятно и по существу, по шагам когда нужно. Не выдумывай факты; если не хватает важной информации, задай один уточняющий вопрос.<|im_end|>\n"+
+            selected.joinToString(""){"<|im_start|>"+it.first+"\n"+it.second+"<|im_end|>\n"}+"<|im_start|>assistant\n"+(if(model==ModelChoice.STRONG) "<think>\n\n</think>\n\n" else "")
         NativeAI.reset()
         if(cancelled.get())throw Exception("Отменено.")
         val result=NativeAI.generate((file.absolutePath+"\u0000").toByteArray(Charsets.UTF_8),(prompt+"\u0000").toByteArray(Charsets.UTF_8),threads)

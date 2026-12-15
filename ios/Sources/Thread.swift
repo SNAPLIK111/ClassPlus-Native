@@ -93,9 +93,9 @@ struct ThreadView: View {
     }
 
     private var peerTitle: some View {
-        VStack(spacing: 2) {
-            Text(peer.name).font(.headline)
-            Text("@"+peer.login).font(.caption).foregroundStyle(.secondary)
+        HStack(spacing:8) {
+            Avatar(name:peer.name,photo:peer.avatar).scaleEffect(0.7).frame(width:36,height:36)
+            VStack(spacing:2){Text(peer.name).font(.headline);Text("@"+peer.login).font(.caption).foregroundStyle(.secondary)}
         }
     }
 

@@ -16,7 +16,7 @@ print('PASS: native sources, no game engine, Flutter or embedded browser.')
 
 # Confirm matching model manifests, app version and restored screens.
 import hashlib,json
-for name in ("Progress","World","Games","School","OnlineGames","Settings","Profile"):
+for name in ("Progress","World","Games","School","OnlineGames","Settings","Profile","MoreGames","Messenger","AvatarPhoto"):
     assert (root/f"ios/Sources/{name}.swift").is_file(),name
     assert (root/f"android/app/src/main/java/app/classplus/nativeapp/{name}.kt").is_file() or name=="Settings",name
 for source in (root/"ios/Sources/LocalAI.swift",root/"android/app/src/main/java/app/classplus/nativeapp/LocalAI.kt"):
@@ -30,6 +30,6 @@ for kind,count in (("room",2),("hero",3),("avatar",3)):
         a=root/f"ios/Sources/Assets.xcassets/{name}.imageset/{name}.png"
         b=root/f"android/app/src/main/res/drawable-nodpi/{name}.png"
         assert a.read_bytes()==b.read_bytes()
-assert '2.1.0' in (root/'ios/project.yml').read_text()
-assert '2.1.0' in (root/'android/app/build.gradle.kts').read_text()
+assert '2.2.0' in (root/'ios/project.yml').read_text()
+assert '2.2.0' in (root/'android/app/build.gradle.kts').read_text()
 print('PASS: restored native modules, mirrored assets and model manifest.')

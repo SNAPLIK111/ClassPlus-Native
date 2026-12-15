@@ -25,6 +25,11 @@ struct GamesView: View {
                 NavigationLink { BoardView(progress: progress, versusComputer: false) } label: { Label("На одном телефоне", systemImage: "person.2") }
                 NavigationLink { OnlineGamesView(session: session) } label: { Label("Онлайн с друзьями", systemImage: "globe") }
             }
+            Section("Офлайн-игры") {
+                NavigationLink { TilesView(progress:progress) } label: { Label("Числовые плитки",systemImage:"square.grid.3x3") }
+                NavigationLink { MemoryView(progress:progress) } label: { Label("Найди пары",systemImage:"square.on.square") }
+                NavigationLink { RPSView(progress:progress) } label: { Label("Камень, ножницы, бумага",systemImage:"hand.raised") }
+            }
             Section("Викторины") {
                 NavigationLink { QuizView(progress: progress) } label: { Label("Математика · 5 вопросов", systemImage: "function") }
             }

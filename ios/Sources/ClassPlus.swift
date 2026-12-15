@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 let cpBackground = Color(red: 0.06, green: 0.10, blue: 0.15)
 let cpPanel = Color(red: 0.10, green: 0.16, blue: 0.23)
@@ -11,9 +12,9 @@ let cpAccent = Color(red: 0.42, green: 0.86, blue: 0.78)
         WindowGroup {
             TabView {
                 InboxView(session:session).tabItem { Label("Чаты",systemImage:"bubble.left.and.bubble.right") }
+                NavigationStack { AIView() }.tabItem { Label("Помощник",systemImage:"sparkles") }
                 NavigationStack { GamesView(progress:progress,session:session) }.tabItem { Label("Игры",systemImage:"gamecontroller") }
                 NavigationStack { WorldView(progress:progress) }.tabItem { Label("Мир",systemImage:"house") }
-                NavigationStack { SchoolView(progress:progress) }.tabItem { Label("Школа",systemImage:"book") }
                 NavigationStack { ProfileView(session:session,progress:progress) }.tabItem { Label("Профиль",systemImage:"person.crop.circle") }
             }
             .preferredColorScheme(.dark)
@@ -30,10 +31,13 @@ let cpAccent = Color(red: 0.42, green: 0.86, blue: 0.78)
 struct Avatar: View {
     let name: String
     var ai = false
+    var photo: String? = nil
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 16).fill(ai ? Color(red: 0.14, green: 0.35, blue: 0.34) : Color(red: 0.25, green: 0.34, blue: 0.46))
-            if ai { Image(systemName: "sparkles").foregroundStyle(cpAccent).font(.system(size: 23, weight: .semibold)) }
+            if let photo, let bytes=Data(base64Encoded:photo), let img=UIImage(data:bytes), !photo.isEmpty {
+                Image(uiImage:img).resizable().scaledToFill().frame(width:48,height:48).clipShape(RoundedRectangle(cornerRadius:16))
+            } else if ai { Image(systemName: "sparkles").foregroundStyle(cpAccent).font(.system(size: 23, weight: .semibold)) }
             else { Text(String(name.prefix(1)).uppercased()).font(.title2.bold()) }
         }.frame(width: 48, height: 48)
     }
@@ -113,90 +117,6 @@ struct AuthView: View {
         }.navigationTitle("Класс+")
     }
 }
-struct InboxView: View {
-    @ObservedObject var session: Session
-    @State private var people: [Person] = []
-    @State private var previews: [Int: Message] = [:]
-    @State private var search = ""
-    @State private var loading = false
-    @State private var error: String?
-    var dialogs: [Person] {
-        people.filter { p in
-            previews[p.id] != nil && (search.isEmpty || p.name.localizedCaseInsensitiveContains(search) || p.login.localizedCaseInsensitiveContains(search) || (previews[p.id]?.text.localizedCaseInsensitiveContains(search) ?? false))
-        }.sorted { (previews[$0.id]?.created ?? 0) > (previews[$1.id]?.created ?? 0) }
-    }
-    func refresh() async {
-        guard !loading, let token = session.token, let id = session.me?.id else { return }
-        loading = true; defer { loading = false }
-        do {
-            let list: [Person] = try await API.get("/people", token: token)
-            var found: [Int: Message] = [:]
-            for i in stride(from: 0, to: list.count, by: 4) {
-                if Task.isCancelled { return }
-                let batch = Array(list[i..<min(i+4, list.count)])
-                let part = try await withThrowingTaskGroup(of: (Int, Message?).self) { group in
-                    for p in batch { group.addTask { let m: [Message] = try await API.get("/messages/\(p.id)", token: token); return (p.id,m.last) } }
-                    var result: [(Int,Message?)] = []
-                    for try await item in group { result.append(item) }
-                    return result
-                }
-                for (id,m) in part { found[id] = m }
-            }
-            if session.me?.id == id { people = list; previews = found; error = nil }
-        } catch { if !Task.isCancelled { session.handle(error); self.error = error.localizedDescription } }
-    }
-    var body: some View {
-        NavigationStack {
-            List {
-                if search.isEmpty || "ИИ-помощник".localizedCaseInsensitiveContains(search) {
-                    NavigationLink { AIView() } label: {
-                        HStack(spacing: 13) { Avatar(name: "ИИ", ai: true)
-                            VStack(alignment: .leading, spacing: 5) { Text("ИИ-помощник").font(.headline); Text("На устройстве").font(.subheadline).foregroundStyle(.secondary) }
-                        }.padding(.vertical, 5)
-                    }.listRowBackground(cpBackground)
-                }
-                if session.me == nil {
-                    if session.busy { ProgressView().listRowBackground(cpBackground) }
-                    else { NavigationLink("Войти", destination: AuthView(session: session)).listRowBackground(cpBackground) }
-                    if let error = session.error { Text(error).foregroundStyle(.orange).listRowBackground(cpBackground) }
-                } else {
-                    if loading && dialogs.isEmpty { ProgressView().listRowBackground(cpBackground) }
-                    if let error { Button("Повторить: " + error) { Task { await refresh() } }.listRowBackground(cpBackground) }
-                    ForEach(dialogs) { p in
-                        NavigationLink { ThreadView(session: session, peer: p) } label: {
-                            HStack(spacing: 13) { Avatar(name: p.name)
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text(p.name).font(.headline)
-                                    Text(previews[p.id]?.text ?? "").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                                }
-                                Spacer()
-                                if let m = previews[p.id] { Text(m.date, style: .time).font(.caption).foregroundStyle(.secondary) }
-                            }.padding(.vertical, 5)
-                        }.listRowBackground(cpBackground)
-                    }
-                    if !loading && dialogs.isEmpty && error == nil {
-                        Empty(icon: "bubble.left", title: search.isEmpty ? "Пока нет диалогов" : "Ничего не найдено").listRowBackground(cpBackground)
-                    }
-                }
-            }.listStyle(.plain)
-            .scrollContentBackground(.hidden).background(cpBackground)
-            .navigationTitle("Класс+")
-            .searchable(text: $search, prompt: "Поиск по чатам")
-            .toolbar {
-                ToolbarItemGroup(placement: .navigationBarTrailing) {
-                    if session.me != nil { NavigationLink { PeopleView(session: session) } label: { Image(systemName: "square.and.pencil") } }
-                    
-                }
-            }
-            .refreshable { await refresh() }
-            .task(id: session.me?.id) {
-                people = []; previews = [:]
-                guard session.me != nil else { return }
-                while !Task.isCancelled { await refresh(); try? await Task.sleep(nanoseconds: 25_000_000_000) }
-            }
-        }
-    }
-}
 struct PeopleView: View {
     @ObservedObject var session: Session
     @State private var list: [Person] = []
@@ -207,7 +127,7 @@ struct PeopleView: View {
             if !error.isEmpty { Text(error).foregroundStyle(.orange) }
             ForEach(list) { p in
                 NavigationLink { ThreadView(session: session, peer: p) } label: {
-                    HStack { Avatar(name: p.name); VStack(alignment: .leading) { Text(p.name); Text("@"+p.login).font(.caption).foregroundStyle(.secondary) } }
+                    HStack { Avatar(name: p.name,photo:p.avatar); VStack(alignment: .leading) { Text(p.name); Text("@"+p.login).font(.caption).foregroundStyle(.secondary) } }
                 }
             }
         }.navigationTitle("Новый чат").searchable(text: $query, prompt: "Логин")

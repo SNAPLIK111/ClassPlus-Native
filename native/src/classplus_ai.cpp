@@ -39,7 +39,9 @@ extern "C" char *cp_generate(const char *path, const char *prompt, int threads, 
         if (cancelled.load()) return error("Остановлено.");
         auto *vocab = llama_model_get_vocab(model.get());
         auto params = llama_context_default_params();
-        params.n_ctx = 1536;
+        const bool strong = std::string(prompt).find("<think>\n\n</think>") != std::string::npos;
+        params.n_ctx = strong ? 3072 : 2048;
+        const int max_input = static_cast<int>(params.n_ctx) - 520;
         params.n_batch = 128;
         params.n_ubatch = 64;
         params.n_threads = std::clamp(threads, 1, 3);
@@ -47,10 +49,21 @@ extern "C" char *cp_generate(const char *path, const char *prompt, int threads, 
         std::unique_ptr<llama_context, decltype(&llama_free)> ctx(
             llama_init_from_model(model.get(), params), llama_free);
         if (!ctx) return error("Недостаточно памяти.");
-        int n = -llama_tokenize(vocab, prompt, std::strlen(prompt), nullptr, 0, true, true);
-        if (n <= 0 || n >= 1400) return error("Сократите запрос.");
+        std::string conversation(prompt);
+        auto count = [&]() {return -llama_tokenize(vocab, conversation.c_str(), conversation.size(), nullptr, 0, true, true);};
+        int n = count();
+        const std::string user_marker = "<|im_start|>user\n";
+        while (n > max_input) {
+            auto first = conversation.find(user_marker);
+            if (first == std::string::npos) break;
+            auto next = conversation.find(user_marker, first + user_marker.size());
+            if (next == std::string::npos) break;
+            conversation.erase(first, next-first);
+            n = count();
+        }
+        if (n <= 0 || n > max_input) return error("Сократите запрос.");
         std::vector<llama_token> ids(n);
-        n = llama_tokenize(vocab, prompt, std::strlen(prompt), ids.data(), ids.size(), true, true);
+        n = llama_tokenize(vocab, conversation.c_str(), conversation.size(), ids.data(), ids.size(), true, true);
         if (n <= 0) return error("Ошибка токенизации.");
         for (int i = 0; i < n; i += 128) {
             if (cancelled.load()) return error("Остановлено.");
@@ -65,7 +78,7 @@ extern "C" char *cp_generate(const char *path, const char *prompt, int threads, 
         llama_sampler_chain_add(sampler.get(), llama_sampler_init_temp(0.65f));
         llama_sampler_chain_add(sampler.get(), llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
         std::string result;
-        for (int i = 0; i < std::min(320, 1534-n); ++i) {
+        for (int i = 0; i < std::min(strong ? 640 : 480, static_cast<int>(params.n_ctx)-2-n); ++i) {
             if (cancelled.load()) return error("Остановлено.");
             auto token = llama_sampler_sample(sampler.get(), ctx.get(), -1);
             if (llama_vocab_is_eog(vocab, token)) break;

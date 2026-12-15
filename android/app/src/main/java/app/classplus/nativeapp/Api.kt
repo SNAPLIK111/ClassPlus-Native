@@ -15,8 +15,8 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 class ApiError(val status:Int, message:String): Exception(message)
-data class Person(val id:Int,val login:String,val name:String,val role:String) {
-    companion object { fun from(j:JSONObject)=Person(j.getInt("id"),j.getString("login"),j.getString("name"),j.getString("role")) }
+data class Person(val id:Int,val login:String,val name:String,val role:String,val avatar:String="") {
+    companion object { fun from(j:JSONObject)=Person(j.getInt("id"),j.getString("login"),j.getString("name"),j.getString("role"),j.optString("avatar","")) }
 }
 data class Msg(val id:Int,val sender:Int,val recipient:Int,val text:String,val created:Long) {
     companion object { fun from(j:JSONObject)=Msg(j.getInt("id"),j.getInt("sender"),j.getInt("recipient"),j.getString("text"),j.getLong("created")) }
@@ -24,10 +24,11 @@ data class Msg(val id:Int,val sender:Int,val recipient:Int,val text:String,val c
 fun JSONArray.objects():List<JSONObject> = (0 until length()).map { getJSONObject(it) }
 fun json(vararg entries:Pair<String,Any>):JSONObject = JSONObject().apply { entries.forEach { put(it.first,it.second) } }
 object Api {
+    const val BASE="https://classplus-api.onrender.com"
     fun request(path:String, token:String?=null, body:JSONObject?=null):String {
-        val c = URL("https://classplus-api.onrender.com"+path).openConnection() as HttpURLConnection
+        val c = URL(BASE+path).openConnection() as HttpURLConnection
         try {
-            c.connectTimeout=80000;c.readTimeout=80000
+            c.connectTimeout=80000;c.readTimeout=80000;c.instanceFollowRedirects=false
             c.setRequestProperty("Accept","application/json")
             if(token!=null)c.setRequestProperty("Authorization","Bearer "+token)
             if(body!=null){c.requestMethod="POST";c.doOutput=true;c.setRequestProperty("Content-Type","application/json"); c.outputStream.use{it.write(body.toString().toByteArray(Charsets.UTF_8))}}

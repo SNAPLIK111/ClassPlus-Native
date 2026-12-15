@@ -21,6 +21,11 @@ struct Note: Codable, Identifiable {
 struct LocalData: Codable {
     var nickname = ""
     var avatar = 0
+    var photo: String?
+    var hygiene: Int?
+    var petName: String?
+    var sleeping: Bool?
+    var sleepStart: Date?
     var room = 0
     var coins = 25
     var xp = 0
@@ -32,9 +37,12 @@ struct LocalData: Codable {
     var homework: [Homework] = []
     var lessons: [Lesson] = []
     var notes: [Note] = []
+    var cleanliness: Int { hygiene ?? 80 }
+    var petTitle: String { petName ?? "Мой питомец" }
+    var isSleeping: Bool { sleeping ?? false }
     var level: Int { 1 + xp / 100 }
 }
-enum CareAction { case feed, rest, play, room }
+enum CareAction { case feed, rest, play, room, wash }
 final class LocalProgress: ObservableObject {
     @Published var data: LocalData { didSet { save() } }
     private var scope: String
@@ -63,16 +71,25 @@ final class LocalProgress: ObservableObject {
         data.xp += xp; data.coins += coins; data.wins += wins
     }
     func tick() {
-        let hours = max(0,Int(Date().timeIntervalSince(data.lastCare)/3600))
-        guard hours > 0 else { return }
-        let loss = min(24,hours)
-        data.health = max(0,data.health-loss*2)
-        data.energy = max(0,data.energy-loss*3)
-        data.mood = max(0,data.mood-loss*2)
-        data.lastCare = Date()
+        let now = Date()
+        let interval: TimeInterval = data.isSleeping ? 60 : 1800
+        let steps = max(0, min(1440, Int(now.timeIntervalSince(data.lastCare) / interval)))
+        guard steps > 0 else { return }
+        var next = data
+        if next.isSleeping {
+            next.energy = min(100, next.energy + steps * 5)
+        } else {
+            next.health = max(0,next.health-steps)
+            next.energy = max(0,next.energy-steps*2)
+            next.mood = max(0,next.mood-steps)
+            next.hygiene = max(0,next.cleanliness-steps)
+        }
+        next.lastCare = now.addingTimeInterval(-now.timeIntervalSince(next.lastCare).truncatingRemainder(dividingBy: interval))
+        data = next
     }
     func care(_ action: CareAction) -> String {
         tick()
+        if data.isSleeping && action != .rest && action != .room { return "Сначала разбудите питомца." }
         switch action {
         case .feed:
             guard data.health < 100 else { return "Питомец уже сыт." }
@@ -80,12 +97,17 @@ final class LocalProgress: ObservableObject {
             data.coins -= 5; data.health = min(100,data.health+25)
             return "Питомец сыт!"
         case .rest:
-            guard data.energy < 100 else { return "Питомец уже отдохнул." }
-            data.energy = min(100,data.energy+30); return "Энергия восстановлена."
+            let awake = data.isSleeping
+            data.sleeping = !awake
+            data.lastCare = Date()
+            return awake ? "Доброе утро!" : "Питомец спит. Энергия восстанавливается на 5 за минуту."
         case .play:
             guard data.energy >= 10 else { return "Сначала дайте питомцу отдохнуть." }
             guard data.mood < 100 else { return "Питомец уже счастлив." }
             data.energy -= 10; data.mood = min(100,data.mood+20); return "Питомец рад!"
+        case .wash:
+            guard data.cleanliness < 100 else { return "Питомец уже чист." }
+            data.hygiene = min(100,data.cleanliness+30); return "Теперь чисто!"
         case .room: data.room = 1-data.room; return "Комната изменена."
         }
     }

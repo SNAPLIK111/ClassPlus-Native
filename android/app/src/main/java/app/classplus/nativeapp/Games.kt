@@ -26,6 +26,9 @@ internal fun MainActivity.showGames(){
     item(list,"На одном телефоне","Два игрока","○"){LocalBoard(this,false).show()}
     item(list,"Онлайн с друзьями","Пригласить игрока","◎"){showOnlineGames()}
     item(list,"Математика","5 вопросов","∑"){Quiz(this).show()}
+    item(list,"Числовые плитки","Соединяйте числа","▦"){TilesGame(this).show()}
+    item(list,"Найди пары","12 карточек","◈"){MemoryGame(this).show()}
+    item(list,"Камень, ножницы, бумага","5 раундов","✊"){RPSGame(this).show()}
     tabs("games")
 }
 internal fun MainActivity.cells(parent:LinearLayout,board:List<String>,enabled:Boolean,play:(Int)->Unit){
