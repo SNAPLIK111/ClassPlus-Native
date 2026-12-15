@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "912240017958",
+    "project_id": "classplus-8cb05",
+    "storage_bucket": "classplus-8cb05.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:912240017958:android:ce04a8665c88affd3c5ce7",
+        "android_client_info": {
+          "package_name": "app.classplus.nativeapp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBuIrAHtzB4CQGDuMIIJuj8sF8H3PmU0aI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

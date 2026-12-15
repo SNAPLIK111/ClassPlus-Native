@@ -83,6 +83,7 @@ struct GlassRoot:View {
     @ObservedObject var progress:LocalProgress
     @State private var selected:GlassTab = .inbox
     @State private var locked=false
+    @State private var notificationRoute=0
     var body:some View {
         NavigationStack {
             Group {
@@ -99,7 +100,12 @@ struct GlassRoot:View {
             .toolbarBackground(.ultraThinMaterial,for:.navigationBar)
             .safeAreaInset(edge:.bottom,spacing:0){GlassTabBar(selected:$selected,locked:locked)}
             .onPreferenceChange(GlassBusyKey.self){locked=$0}
-        }.background(GlassBackdrop())
+        }.id(notificationRoute).background(GlassBackdrop())
+            .onOpenURL { url in
+                guard url.scheme=="classplus",url.host=="messages",!locked else{return}
+                selected = .inbox
+                notificationRoute += 1
+            }
     }
 }
 struct GlassMenuRow:View {

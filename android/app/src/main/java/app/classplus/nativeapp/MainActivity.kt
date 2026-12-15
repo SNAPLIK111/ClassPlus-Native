@@ -90,11 +90,11 @@ class MainActivity:Activity() {
             }}}
         }
     }
-    override fun onCreate(state:Bundle?){super.onCreate(state);storage=SessionStorage(this);progress=LocalProgress(this);ai=LocalAI(this);choice=ai.preferredChoice();token=storage.read();if(token==null)progress.select(null);showInbox();main.post(poll)
+    override fun onCreate(state:Bundle?){super.onCreate(state);preparePushChannel(this);storage=SessionStorage(this);progress=LocalProgress(this);ai=LocalAI(this);choice=ai.preferredChoice();token=storage.read();if(token==null)progress.select(null);showInbox();main.post(poll)
         token?.let{t->workers.execute {
             try {
                 val p=Person.from(JSONObject(Api.request("/me",t)))
-                main.post { if(token==t&&!isFinishing){me=p;progress.select(p.login);if(screen=="inbox")showInbox()else if(screen=="profile")showProfile()} }
+                main.post { if(token==t&&!isFinishing){me=p;progress.select(p.login);registerFirebase(this,t,false);if(screen=="inbox")showInbox()else if(screen=="profile")showProfile()} }
             }catch(err:Throwable){
                 main.post {if(token==t&&!isFinishing){if(err is ApiError&&err.status==401){storage.clear();token=null;me=null;progress.select(null);if(screen=="inbox")showInbox()else if(screen=="profile")showProfile()}else toast("Сервер пока недоступен. Локальные разделы работают.")}}
             }
@@ -161,7 +161,7 @@ class MainActivity:Activity() {
         }
     }
     internal fun showAuth(register:Boolean=false){modern.auth(if(register)"register" else "login")}
-    internal fun acceptLogin(j:JSONObject){storage.save(j.getString("token"));token=j.getString("token");me=Person.from(j.getJSONObject("user"));progress.select(me?.login);showInbox()}
+    internal fun acceptLogin(j:JSONObject){storage.save(j.getString("token"));token=j.getString("token");me=Person.from(j.getJSONObject("user"));progress.select(me?.login);showInbox();token?.let{registerFirebase(this,it,false)}}
     internal fun clearLogin(){storage.clear();token=null;me=null;progress.select(null);showInbox()}
     private fun legacyAuth(register:Boolean=false){
         setup("auth",if(register)"Регистрация" else "Вход")
@@ -176,7 +176,7 @@ class MainActivity:Activity() {
             if(l.isEmpty()||p.isEmpty()||(register&&n.length<2)){alert("Заполните все поля.");return@action}
             activeLoad=true
             val body=if(register)json("login" to l,"password" to p,"name" to n)else json("login" to l,"password" to p)
-            work({j:JSONObject->activeLoad=false;token=j.getString("token");me=Person.from(j.getJSONObject("user"));progress.select(me?.login);inbox=emptyList();last=emptyMap();groupList=emptyList();groupError="";showInbox()}){
+            work({j:JSONObject->activeLoad=false;token=j.getString("token");me=Person.from(j.getJSONObject("user"));progress.select(me?.login);inbox=emptyList();last=emptyMap();groupList=emptyList();groupError="";showInbox();token?.let{registerFirebase(this,it,false)}}){
                 JSONObject(Api.request(if(register)"/register" else "/login",body=body)).also{storage.save(it.getString("token"))}
             }
         };c.addView(submit);space(c);c.addView(small(if(register)"У меня есть аккаунт" else "Создать аккаунт"){showAuth(!register)})

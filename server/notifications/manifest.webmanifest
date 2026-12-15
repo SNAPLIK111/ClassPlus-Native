@@ -1,0 +1,1 @@
+{"id":"/notifications/","name":"Класс+ Уведомления","short_name":"Класс+ Push","start_url":"/notifications/","scope":"/notifications/","display":"standalone","background_color":"#08120f","theme_color":"#08120f","icons":[{"src":"/notifications/icon.png","sizes":"512x512","type":"image/png","purpose":"any"}]}

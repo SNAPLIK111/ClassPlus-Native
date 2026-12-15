@@ -97,6 +97,10 @@ struct ChatPrivacyView:View {
     @State private var dm=true
     @State private var error=""
     @State private var bind=false
+    @State private var pushCode=""
+    @State private var pushBusy=false
+    @Environment(\.openURL) private var openURL
+    private struct WebPairReply: Decodable { let code: String }
     var body:some View{
         Form{
             if status != nil{
@@ -110,11 +114,29 @@ struct ChatPrivacyView:View {
                 }
                 if status?.has_email==false{Button("Привязать электронную почту"){bind=true}}
                 else{Text("Электронная почта подтверждена").foregroundStyle(.secondary)}
-                Section("Уведомления"){Button("Разрешить push-уведомления"){Task{do{let ok=try await UNUserNotificationCenter.current().requestAuthorization(options:[.alert,.sound,.badge]);if ok{UIApplication.shared.registerForRemoteNotifications();error="Регистрация устройства начата."}else{error="Уведомления запрещены в настройках."}}catch{self.error=error.localizedDescription}}}}
+                Section("Уведомления"){
+                    Button("Настроить веб-уведомления бесплатно"){
+                        if let url=URL(string:API.base+"/notifications/"){openURL(url)}
+                    }
+                    Text("В Safari добавьте страницу на экран «Домой». Откройте её значок и вставьте код из Класс+.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Button("Создать и скопировать код"){Task{await pairWebPush()}}.disabled(pushBusy)
+                    if !pushCode.isEmpty { Text("Код скопирован. Действует 10 минут.").font(.footnote).foregroundStyle(cpAccent) }
+                    Button("Разрешить нативные push-уведомления"){Task{do{let ok=try await UNUserNotificationCenter.current().requestAuthorization(options:[.alert,.sound,.badge]);if ok{UIApplication.shared.registerForRemoteNotifications();error="Регистрация устройства начата."}else{error="Уведомления запрещены в настройках."}}catch{self.error=error.localizedDescription}}}}
             }else{ProgressView()}
             if !error.isEmpty{Text(error).foregroundStyle(.orange)}
         }.navigationTitle("Конфиденциальность").navigationDestination(isPresented:$bind){MailAuthView(session:session,purpose:"bind")}
             .task{await load()}.onChange(of:bind){v in if !v{Task{await load()}}}
+    }
+    func pairWebPush() async {
+        guard let t=session.token, !pushBusy else{return}
+        pushBusy=true;pushCode="";defer{pushBusy=false}
+        do{
+            let reply:WebPairReply=try await API.get("/v3/web-push/pair",token:t,body:[:])
+            guard session.token==t else{return}
+            UIPasteboard.general.setItems([["public.utf8-plain-text": reply.code]], options:[.localOnly:true,.expirationDate:Date().addingTimeInterval(600)])
+            pushCode=reply.code;error=""
+        }catch{self.error=error.localizedDescription}
     }
     func load()async{guard let t=session.token else{return};do{let p:PrivacyState=try await API.get("/v3/privacy",token:t);status=p;online=p.show_online;dm=p.allow_dm}catch{self.error=error.localizedDescription}}
     func save()async{guard let t=session.token else{return};do{_=try await API.request("/v3/privacy",token:t,body:["show_online":online,"allow_dm":dm]);error="Сохранено";await load()}catch{self.error=error.localizedDescription}}

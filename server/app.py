@@ -12,6 +12,7 @@ from chat_v3 import init_v3, register_v3, direct_allowed
 from email_auth import init_email, register_email, configured as email_configured
 from calls import init_calls, register_calls, configured as calls_configured
 from push import init_push, register_push
+from web_push import init_web_push, register_web_push
 
 DB = Path(os.environ.get("CLASSPLUS_DB", "./classplus.sqlite3"))
 TTL = 7 * 86400
@@ -74,6 +75,7 @@ def init():
         init_email(c)
         init_calls(c)
         init_push(c)
+        init_web_push(c)
         owner=os.environ.get("OWNER_LOGIN","").strip().lower()
         password=os.environ.get("OWNER_PASSWORD","")
         if owner and password and not c.execute("SELECT id FROM users WHERE role='owner'").fetchone():
@@ -287,6 +289,7 @@ register_games(app,tx,user,fail,now)
 
 register_messenger(app,tx,user,public,fail,now)
 
+register_web_push(app,tx,user,fail,now,rate_limit)
 push=register_push(app,tx,user,fail,now)
 register_v3(app,tx,user,public,fail,now,push)
 register_email(app,tx,user,fail,now,rate_limit,valid_login,make_account,issue,hash_password)
