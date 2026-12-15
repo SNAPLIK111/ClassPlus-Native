@@ -1,10 +1,10 @@
 import SwiftUI
 import UIKit
 
-let cpBackground = Color(red: 13.0/255.0, green: 17.0/255.0, blue: 32.0/255.0)
-let cpPanel = Color(red: 32.0/255.0, green: 39.0/255.0, blue: 62.0/255.0)
-let cpAccent = Color(red: 191.0/255.0, green: 178.0/255.0, blue: 255.0/255.0)
-let cpMuted = Color(red: 166.0/255.0, green: 177.0/255.0, blue: 200.0/255.0)
+let cpBackground = Color(red: 8.0/255.0, green: 18.0/255.0, blue: 15.0/255.0)
+let cpPanel = Color(red: 22.0/255.0, green: 41.0/255.0, blue: 34.0/255.0)
+let cpAccent = Color(red: 109.0/255.0, green: 233.0/255.0, blue: 173.0/255.0)
+let cpMuted = Color(red: 156.0/255.0, green: 181.0/255.0, blue: 169.0/255.0)
 
 @main struct ClassPlusApp: App {
     @UIApplicationDelegateAdaptor(PushDelegate.self) var pushDelegate
@@ -30,7 +30,7 @@ struct Avatar: View {
     var photo: String? = nil
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 16).fill(ai ? Color(red: 0.14, green: 0.35, blue: 0.34) : Color(red: 0.25, green: 0.34, blue: 0.46))
+            RoundedRectangle(cornerRadius: 16).fill(ai ? Color(red: 0.14, green: 0.35, blue: 0.34) : Color(red: 0.12, green: 0.28, blue: 0.22))
             if let photo, let bytes=Data(base64Encoded:photo), let img=UIImage(data:bytes), !photo.isEmpty {
                 Image(uiImage:img).resizable().scaledToFill().frame(width:48,height:48).clipShape(RoundedRectangle(cornerRadius:16))
             } else if ai { Image(systemName: "sparkles").foregroundStyle(cpAccent).font(.system(size: 23, weight: .semibold)) }
@@ -80,7 +80,7 @@ struct Composer: View {
             Button(action: send) {
                 Image(systemName: "arrow.up").font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(.white).frame(width: 44, height: 44)
-                    .background(Color(red:91.0/255.0,green:70.0/255.0,blue:169.0/255.0)).clipShape(Circle())
+                    .background(Color(red:17.0/255.0,green:106.0/255.0,blue:67.0/255.0)).clipShape(Circle())
             }.disabled(busy || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }.padding(9).glassSurface(24).padding(.horizontal,5)
     }

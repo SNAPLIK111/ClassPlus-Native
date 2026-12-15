@@ -13,25 +13,25 @@ import android.view.View
 import android.widget.LinearLayout
 
 internal object GlassPalette {
-    val base=Color.rgb(13,17,32)
-    val panel=Color.rgb(32,39,62)
-    val accent=Color.rgb(191,178,255)
-    val muted=Color.rgb(166,177,200)
-    val mint=Color.rgb(113,221,203)
-    val top=Color.rgb(35,34,72)
-    val bottom=Color.rgb(14,32,49)
-    val buttonStart=Color.rgb(91,70,169)
-    val buttonEnd=Color.rgb(49,88,133)
+    val base=Color.rgb(8,18,15)
+    val panel=Color.rgb(22,41,34)
+    val accent=Color.rgb(109,233,173)
+    val muted=Color.rgb(156,181,169)
+    val mint=Color.rgb(109,233,173)
+    val top=Color.rgb(15,42,30)
+    val bottom=Color.rgb(8,24,22)
+    val buttonStart=Color.rgb(17,106,67)
+    val buttonEnd=Color.rgb(12,79,64)
 }
 internal fun MainActivity.glassBackdrop()=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(GlassPalette.top,GlassPalette.base,GlassPalette.bottom))
 internal fun MainActivity.glassPanel(radius:Int=20,selected:Boolean=false)=GradientDrawable(
-    GradientDrawable.Orientation.TL_BR,if(selected)intArrayOf(Color.argb(105,144,122,241),Color.argb(58,90,160,197))
-    else intArrayOf(Color.argb(75,150,158,195),Color.argb(38,88,114,155))
-).apply{cornerRadius=dp(radius).toFloat();setStroke(dp(1),Color.argb(if(selected)135 else 42,205,202,255))}
+    GradientDrawable.Orientation.TL_BR,if(selected)intArrayOf(Color.argb(105,76,197,137),Color.argb(58,22,101,70))
+    else intArrayOf(Color.argb(68,110,155,134),Color.argb(38,43,93,76))
+).apply{cornerRadius=dp(radius).toFloat();setStroke(dp(1),Color.argb(if(selected)135 else 42,155,235,191))}
 internal fun MainActivity.glassPrimary()=RippleDrawable(
     ColorStateList.valueOf(Color.argb(50,255,255,255)),
     GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(GlassPalette.buttonStart,GlassPalette.buttonEnd)).apply{
-        cornerRadius=dp(17).toFloat();setStroke(dp(1),Color.argb(90,220,210,255))
+        cornerRadius=dp(17).toFloat();setStroke(dp(1),Color.argb(90,170,244,204))
     },null)
 internal fun MainActivity.glassSection(parent:LinearLayout,title:String){
     parent.addView(txt(title,15,GlassPalette.muted,true).apply{setPadding(dp(4),dp(10),0,dp(8))})

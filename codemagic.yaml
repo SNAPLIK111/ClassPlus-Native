@@ -1,6 +1,6 @@
 workflows:
   classplus-ios:
-    name: ClassPlus 3.2 - unsigned iPhone IPA
+    name: ClassPlus 3.2.1 - unsigned iPhone IPA
     instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
@@ -40,8 +40,46 @@ workflows:
           package=$(mktemp -d)
           mkdir -p "$package/Payload"
           ditto "$app" "$package/Payload/ClassPlusNative.app"
-          destination="$PWD/dist/ClassPlus-NATIVE-3.2-iPhone.ipa"
+          destination="$PWD/dist/ClassPlus-NATIVE-3.2.1-iPhone.ipa"
           cd "$package"
           zip -qry "$destination" Payload
     artifacts:
       - dist/*.ipa
+  classplus-android:
+    name: ClassPlus 3.2.1 - Android APK
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: 26.2
+      java: 17
+    scripts:
+      - name: Verify native sources
+        script: python3 tools/verify_native.py
+      - name: Install Android SDK and Gradle
+        script: |
+          set -e
+          sdkmanager --version
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+          mkdir -p "$HOME/classplus-gradle"
+          cd "$HOME/classplus-gradle"
+          curl -fLS --retry 3 https://services.gradle.org/distributions/gradle-8.11.1-bin.zip -o gradle-8.11.1-bin.zip
+          curl -fLS --retry 3 https://services.gradle.org/distributions/gradle-8.11.1-bin.zip.sha256 -o gradle.sha256
+          printf '%s  %s\n' "$(cat gradle.sha256)" gradle-8.11.1-bin.zip | shasum -a 256 -c -
+          unzip -qo gradle-8.11.1-bin.zip
+      - name: Run unit tests and assemble APK
+        script: |
+          set -e
+          cd android
+          "$HOME/classplus-gradle/gradle-8.11.1/bin/gradle" :app:testReleaseUnitTest :app:assembleRelease --no-daemon --stacktrace
+      - name: Verify and package APK
+        script: |
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          unzip -Z1 "$apk" > /tmp/classplus-apk-files.txt
+          grep -Fx 'lib/arm64-v8a/libclassplus_ai.so' /tmp/classplus-apk-files.txt
+          if grep -Ei 'godot|libflutter|flutter_assets|\.pck$' /tmp/classplus-apk-files.txt; then exit 1; fi
+          mkdir -p dist
+          cp "$apk" dist/ClassPlus-NATIVE-3.2.1-Android.apk
+    artifacts:
+      - dist/*.apk

@@ -62,7 +62,7 @@ struct InboxView:View {
                                         Button(c.pinned==1 ? "Открепить":"Закрепить"){Task{await preference(c,pin:c.pinned==0,arch:c.archived==1,folder:c.folder)}}
                                         Button(c.archived==1 ? "Вернуть из архива":"В архив"){Task{await preference(c,pin:c.pinned==1,arch:c.archived==0,folder:c.folder)}}
                                         Button("Папка…"){folder=c.folder;showPrefs=c}
-                                    }.swipeActions(edge:.trailing){Button(c.archived==1 ? "Вернуть":"В архив"){Task{await preference(c,pin:c.pinned==1,arch:c.archived==0,folder:c.folder)}}.tint(.indigo)}
+                                    }.swipeActions(edge:.trailing){Button(c.archived==1 ? "Вернуть":"В архив"){Task{await preference(c,pin:c.pinned==1,arch:c.archived==0,folder:c.folder)}}.tint(cpAccent)}
                             }
                         }.listStyle(.plain).scrollContentBackground(.hidden).refreshable{await refresh()}
                     }

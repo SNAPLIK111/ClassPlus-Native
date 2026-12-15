@@ -88,7 +88,7 @@ internal class ModernChats(private val a:MainActivity){
                 list.addView(card,LinearLayout.LayoutParams(-1,-2).apply{setMargins(dp(20),dp(38),dp(20),dp(14))});return
             }
             val fs=listOf("Все","Личные","Группы","Каналы")+inboxRows.map{it.folder}.filter{it.isNotBlank()}.distinct().sorted()
-            fs.forEach{f->filters.addView(small(f){filter=f;render()}.apply{setTextColor(if(f==filter)accent else secondary);background=rounded(if(f==filter)Color.argb(65,191,178,255)else Color.TRANSPARENT,22)})}
+            fs.forEach{f->filters.addView(small(f){filter=f;render()}.apply{setTextColor(if(f==filter)accent else secondary);background=rounded(if(f==filter)Color.argb(65,109,233,173)else Color.TRANSPARENT,22)})}
             list.addView(small(if(archive)"← Все чаты" else "Архив"){archive=!archive;inbox()})
             val text=q.text.toString().trim()
             val found=inboxRows.filter{it.archived==archive&&(filter=="Все"||filter=="Личные"&&it.kind in listOf("direct","saved")||filter=="Группы"&&it.kind=="group"||filter=="Каналы"&&it.kind=="channel"||it.folder==filter)&&(text.isEmpty()||it.title.contains(text,true)||it.subtitle.contains(text,true)||it.lastText.contains(text,true))}
@@ -122,7 +122,7 @@ internal class ModernChats(private val a:MainActivity){
         val query=edit("Поиск по сообщениям").apply{visibility=View.GONE};root.addView(query)
         val pin=txt("",13,accent).apply{visibility=View.GONE;setPadding(dp(12),dp(8),dp(12),dp(8))};root.addView(pin)
         val (scroll,list)=scroller(root)
-        val compose=row().apply{setPadding(dp(8),dp(7),dp(8),dp(7));background=rounded(Color.rgb(25,48,59),18)}
+        val compose=row().apply{setPadding(dp(8),dp(7),dp(8),dp(7));background=rounded(Color.rgb(20,41,33),18)}
         val input=edit("Сообщение").apply{maxLines=4};val context=txt("",13,accent);context.visibility=View.GONE
         root.addView(context);val outer=col();outer.addView(compose);root.addView(outer)
         val attach=action("+"){}
@@ -166,7 +166,7 @@ internal class ModernChats(private val a:MainActivity){
                         val reactions=m.optJSONArray("reactions")?.objects().orEmpty();if(reactions.isNotEmpty())append("\n"+reactions.joinToString("  "){it.getString("emoji")+" "+it.getInt("count")})
                     }
                     val r=row().apply{gravity=if(own)Gravity.END else Gravity.START;setPadding(dp(12),dp(4),dp(12),dp(4))}
-                    val bubble=col().apply{setPadding(dp(14),dp(11),dp(14),dp(8));background=rounded(if(own)Color.rgb(39,87,81)else Color.rgb(32,47,63),20)}
+                    val bubble=col().apply{setPadding(dp(14),dp(11),dp(14),dp(8));background=rounded(if(own)Color.rgb(24,78,53)else Color.rgb(25,40,34),20)}
                     bubble.addView(txt(content.trim(),16).apply{maxWidth=(resources.displayMetrics.widthPixels*.72).toInt()})
                     bubble.addView(txt((if(!m.isNull("edited"))"изм.  " else "")+SimpleDateFormat("HH:mm",Locale.getDefault()).format(Date(m.getLong("created")*1000)),11,secondary).apply{gravity=Gravity.END})
                     if(file!=null)bubble.addView(small("Открыть файл"){download(mid)})
@@ -258,7 +258,14 @@ internal class ModernChats(private val a:MainActivity){
     }
     fun auth(purpose:String):Unit=with(a){
         setup("auth",when(purpose){"login"->"Вход";"register"->"Регистрация";"bind"->"Привязать почту";else->"Восстановление пароля"})
-        val (_,list)=scroller(root);list.setPadding(dp(18),dp(12),dp(18),dp(14))
+        val (_,list)=scroller(root);list.setPadding(dp(20),dp(12),dp(20),dp(20))
+        val intro=col().apply{gravity=Gravity.CENTER_HORIZONTAL;background=glassPanel(26);setPadding(dp(18),dp(20),dp(18),dp(20))}
+        intro.addView(GlassIcon(this,"profile",accent),LinearLayout.LayoutParams(dp(44),dp(44)))
+        space(intro,12)
+        intro.addView(txt(if(purpose=="login")"Класс+" else "Электронная почта",23,Color.WHITE,true))
+        space(intro,6)
+        intro.addView(txt(if(purpose=="login")"Войдите в свой аккаунт" else "Подтвердите адрес шестизначным кодом",14,secondary).apply{gravity=Gravity.CENTER})
+        list.addView(intro,LinearLayout.LayoutParams(-1,-2));space(list,20)
         val email=edit("Электронная почта").apply{inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS}
         val code=edit("Код из письма").apply{inputType=android.text.InputType.TYPE_CLASS_NUMBER}
         val login=edit("@логин");val name=edit("Имя");val pass=edit("Пароль").apply{inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD}

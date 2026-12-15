@@ -255,15 +255,22 @@ class MainActivity:Activity() {
         }
         tabs("profile")
     }
+    private var previousDockTab=-1
     internal fun tabs(selected:String){
-        val bar=row().apply{background=glassPanel(25);setPadding(dp(3),dp(5),dp(3),dp(5))}
+        val dock=FrameLayout(this).apply{background=glassPanel(27);elevation=dp(8).toFloat()}
+        val indicator=View(this).apply{background=glassPanel(19,true);importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO}
+        val bar=row().apply{setPadding(dp(6),dp(6),dp(6),dp(6))}
+        dock.addView(indicator,FrameLayout.LayoutParams(0,dp(56)))
+        dock.addView(bar,FrameLayout.LayoutParams(-1,-2))
         val names=listOf("inbox" to "Чаты","ai" to "ИИ","games" to "Игры","world" to "Мир","school" to "Школа","profile" to "Профиль")
+        val selectedIndex=names.indexOfFirst{it.first==selected}
+        val oldIndex=previousDockTab
+        previousDockTab=selectedIndex
         for((key,label) in names){
             val active=key==selected;val tint=if(active)accent else secondary
             val button=col().apply{
-                gravity=Gravity.CENTER;isClickable=true;isFocusable=true
+                gravity=Gravity.CENTER;isClickable=true;isFocusable=true;isSelected=active
                 contentDescription=label
-                if(active)background=glassPanel(18,true)
                 setOnClickListener{
                     if(screen!=key){
                         if(aiBusy){toast("Сначала остановите помощника.")}
@@ -275,7 +282,16 @@ class MainActivity:Activity() {
             button.addView(txt(label,10,tint,active).apply{gravity=Gravity.CENTER;maxLines=1;includeFontPadding=false},LinearLayout.LayoutParams(-1,dp(17)))
             bar.addView(button,LinearLayout.LayoutParams(0,dp(56),1f).apply{setMargins(dp(1),0,dp(1),0)})
         }
-        root.addView(bar,LinearLayout.LayoutParams(-1,-2).apply{setMargins(dp(8),dp(5),dp(8),dp(6))})
+        root.addView(dock,LinearLayout.LayoutParams(-1,-2).apply{setMargins(dp(12),dp(7),dp(12),dp(8))})
+        bar.post{
+            if(selectedIndex>=0 && bar.isAttachedToWindow){
+                val target=bar.getChildAt(selectedIndex)
+                indicator.layoutParams=FrameLayout.LayoutParams(target.width,target.height).apply{topMargin=target.top}
+                val finish=target.left.toFloat()
+                indicator.translationX=if(oldIndex in names.indices)bar.getChildAt(oldIndex).left.toFloat() else finish
+                indicator.animate().translationX(finish).setDuration(280).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+            }
+        }
     }
     internal fun showStaff(mode:String){
         val t=token?:return;setup("staff",when(mode){"reports"->"Жалобы";"appeals"->"Апелляции";"roles"->"Роли";"audit"->"Журнал";else->"Ограничения"})

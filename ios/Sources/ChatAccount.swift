@@ -9,12 +9,27 @@ struct AuthView:View {
     @State private var register=false
     @State private var reset=false
     var body:some View {
-        Form{
-            Section("Вход"){TextField("@логин",text:$login).textInputAutocapitalization(.never).autocorrectionDisabled();SecureField("Пароль",text:$password)}
-            if let error=session.error{Text(error).foregroundStyle(.orange)}
-            Button("Войти"){Task{await session.signIn(login:login,password:password,name:nil);if session.me != nil{dismiss()}}}.disabled(session.busy || login.isEmpty || password.isEmpty)
-            Button("Создать аккаунт по почте"){register=true}
-            Button("Забыли пароль?"){reset=true}
+        ZStack{
+            GlassBackdrop()
+            ScrollView{
+                VStack(spacing:16){
+                    VStack(spacing:9){
+                        Image(systemName:"person.crop.circle").font(.system(size:44,weight:.light)).foregroundStyle(cpAccent)
+                        Text("Класс+").font(.title.bold())
+                        Text("Войдите в свой аккаунт").font(.subheadline).foregroundStyle(cpMuted)
+                    }.frame(maxWidth:.infinity).padding(24).glassSurface(27)
+                    VStack(spacing:12){
+                        TextField("@логин",text:$login).textInputAutocapitalization(.never).autocorrectionDisabled().textContentType(.username).glassField()
+                        SecureField("Пароль",text:$password).textContentType(.password).glassField()
+                        if let error=session.error{Text(error).foregroundStyle(.orange).font(.footnote)}
+                        Button("Войти"){Task{await session.signIn(login:login,password:password,name:nil);if session.me != nil{dismiss()}}}
+                            .buttonStyle(GlassPrimaryStyle()).disabled(session.busy || login.isEmpty || password.isEmpty)
+                        if session.busy{ProgressView()}
+                    }.padding(16).glassSurface(25)
+                    Button("Создать аккаунт по почте"){register=true}.padding(8)
+                    Button("Забыли пароль?"){reset=true}.font(.subheadline)
+                }.padding(20)
+            }
         }.navigationTitle("Класс+").navigationDestination(isPresented:$register){MailAuthView(session:session,purpose:"register")}
             .navigationDestination(isPresented:$reset){MailAuthView(session:session,purpose:"reset")}
             .onChange(of:session.me?.id){v in if v != nil{dismiss()}}
@@ -33,17 +48,35 @@ struct MailAuthView:View {
     @State private var error=""
     @State private var busy=false
     var body:some View{
-        Form{
-            TextField("Электронная почта",text:$email).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
-            Button(sent ? "Отправить код повторно":"Отправить код"){Task{await send()}}.disabled(busy || email.isEmpty)
-            if sent{
-                Text("Если адрес доступен, на него отправлен шестизначный код.").font(.caption).foregroundStyle(.secondary)
-                TextField("Код из письма",text:$code).keyboardType(.numberPad).textContentType(.oneTimeCode)
-                if purpose=="register"{TextField("Имя",text:$name);TextField("@логин",text:$login).textInputAutocapitalization(.never)}
-                if purpose != "bind"{SecureField("Новый пароль (от 8 символов)",text:$password)}
-                Button("Подтвердить"){Task{await verify()}}.disabled(busy || code.count != 6 || (purpose != "bind" && password.count<8))
+        ZStack{
+            GlassBackdrop()
+            ScrollView{
+                VStack(spacing:16){
+                    VStack(spacing:9){
+                        Image(systemName:"envelope.badge.shield.half.filled").font(.system(size:40,weight:.light)).foregroundStyle(cpAccent)
+                        Text("Подтверждение почты").font(.title2.bold())
+                        Text("Введите адрес электронной почты, чтобы получить код.").font(.subheadline).multilineTextAlignment(.center).foregroundStyle(cpMuted)
+                    }.frame(maxWidth:.infinity).padding(24).glassSurface(27)
+                    VStack(spacing:12){
+                        TextField("Электронная почта",text:$email).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled().textContentType(.emailAddress).glassField()
+                        Button(sent ? "Отправить код повторно":"Отправить код"){Task{await send()}}
+                            .buttonStyle(GlassPrimaryStyle()).disabled(busy || email.isEmpty)
+                        if sent{
+                            Text("Если адрес доступен, на него отправлен шестизначный код.").font(.caption).foregroundStyle(cpMuted)
+                            TextField("Код из письма",text:$code).keyboardType(.numberPad).textContentType(.oneTimeCode).glassField()
+                            if purpose=="register"{
+                                TextField("Имя",text:$name).glassField()
+                                TextField("@логин",text:$login).textInputAutocapitalization(.never).glassField()
+                            }
+                            if purpose != "bind"{SecureField("Новый пароль (от 8 символов)",text:$password).glassField()}
+                            Button("Подтвердить"){Task{await verify()}}.buttonStyle(GlassPrimaryStyle())
+                                .disabled(busy || code.count != 6 || (purpose != "bind" && password.count<8))
+                        }
+                        if busy{ProgressView()}
+                        if !error.isEmpty{Text(error).foregroundStyle(.orange).font(.footnote)}
+                    }.padding(16).glassSurface(25)
+                }.padding(20)
             }
-            if !error.isEmpty{Text(error).foregroundStyle(.orange)}
         }.navigationTitle(purpose=="register" ? "Регистрация":purpose=="reset" ? "Восстановление":"Привязать почту")
     }
     func send()async{busy=true;defer{busy=false};do{_=try await API.request("/v3/email/code",token:purpose=="bind" ? session.token:nil,body:["email":email,"purpose":purpose]);sent=true;error=""}catch{self.error=error.localizedDescription}}

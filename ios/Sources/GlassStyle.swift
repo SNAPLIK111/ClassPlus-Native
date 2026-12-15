@@ -2,7 +2,7 @@ import SwiftUI
 
 struct GlassBackdrop:View {
     var body:some View {
-        LinearGradient(colors:[Color(red:35.0/255.0,green:34.0/255.0,blue:72.0/255.0),cpBackground,Color(red:14.0/255.0,green:32.0/255.0,blue:49.0/255.0)],startPoint:.topLeading,endPoint:.bottomTrailing)
+        LinearGradient(colors:[Color(red:15.0/255.0,green:42.0/255.0,blue:30.0/255.0),cpBackground,Color(red:8.0/255.0,green:24.0/255.0,blue:22.0/255.0)],startPoint:.topLeading,endPoint:.bottomTrailing)
             .ignoresSafeArea()
     }
 }
@@ -14,11 +14,11 @@ struct GlassSurface:ViewModifier {
             RoundedRectangle(cornerRadius:radius).fill(.ultraThinMaterial)
                 .overlay{
                     RoundedRectangle(cornerRadius:radius).fill(LinearGradient(
-                        colors:selected ? [cpAccent.opacity(0.23),Color.cyan.opacity(0.09)] : [Color.white.opacity(0.08),Color.blue.opacity(0.035)],
+                        colors:selected ? [cpAccent.opacity(0.23),Color.green.opacity(0.055)] : [Color.white.opacity(0.08),cpAccent.opacity(0.035)],
                         startPoint:.topLeading,endPoint:.bottomTrailing))
                 }
         }
-        .overlay{RoundedRectangle(cornerRadius:radius).strokeBorder(cpAccent.opacity(selected ? 0.55:0.18),lineWidth:1)}
+        .overlay{RoundedRectangle(cornerRadius:radius).strokeBorder(cpAccent.opacity(selected ? 0.55:0.16),lineWidth:1)}
     }
 }
 extension View {
@@ -26,12 +26,13 @@ extension View {
     func glassField()->some View {padding(13).glassSurface(17)}
 }
 struct GlassPrimaryStyle:ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration:Configuration)->some View {
         configuration.label.font(.system(size:15,weight:.semibold)).foregroundStyle(.white)
             .frame(maxWidth:.infinity,minHeight:48)
-            .background(LinearGradient(colors:[Color(red:91.0/255.0,green:70.0/255.0,blue:169.0/255.0),Color(red:49.0/255.0,green:88.0/255.0,blue:133.0/255.0)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:17))
+            .background(LinearGradient(colors:[Color(red:17.0/255.0,green:106.0/255.0,blue:67.0/255.0),Color(red:12.0/255.0,green:79.0/255.0,blue:64.0/255.0)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:17))
             .overlay{RoundedRectangle(cornerRadius:17).strokeBorder(Color.white.opacity(0.25),lineWidth:1)}
-            .opacity(configuration.isPressed ? 0.78:1)
+            .opacity(!isEnabled ? 0.46 : configuration.isPressed ? 0.78:1)
             .scaleEffect(configuration.isPressed ? 0.98:1)
             .animation(.easeOut(duration:0.12),value:configuration.isPressed)
     }
@@ -53,24 +54,28 @@ struct GlassBusyKey:PreferenceKey {
 struct GlassTabBar:View {
     @Binding var selected:GlassTab
     var locked=false
+    @Namespace private var selection
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body:some View {
         HStack(spacing:2){
             ForEach(GlassTab.allCases){tab in
                 Button{
-                    if !locked{withAnimation(.easeInOut(duration:0.18)){selected=tab}}
+                    if !locked{withAnimation(reduceMotion ? nil : .spring(response:0.34,dampingFraction:0.82)){selected=tab}}
                 }label:{
                     VStack(spacing:4){
-                        Image(systemName:tab.icon).font(.system(size:21,weight:.medium))
+                        Image(systemName:tab.icon).font(.system(size:21,weight:selected==tab ? .semibold:.medium))
                         Text(tab.title).font(.system(size:10,weight:selected==tab ? .semibold:.regular)).lineLimit(1).minimumScaleFactor(0.75)
                     }.foregroundStyle(selected==tab ? cpAccent:cpMuted)
                     .frame(maxWidth:.infinity,minHeight:56)
                     .background{
-                        if selected==tab{RoundedRectangle(cornerRadius:18).fill(cpAccent.opacity(0.15)).overlay{RoundedRectangle(cornerRadius:18).strokeBorder(cpAccent.opacity(0.42),lineWidth:1)}}
+                        if selected==tab{RoundedRectangle(cornerRadius:19).fill(LinearGradient(colors:[cpAccent.opacity(0.28),cpAccent.opacity(0.07)],startPoint:.topLeading,endPoint:.bottomTrailing))
+                            .overlay{RoundedRectangle(cornerRadius:19).strokeBorder(cpAccent.opacity(0.42),lineWidth:1)}
+                            .matchedGeometryEffect(id:"activeTab",in:selection)}
                     }
                 }.buttonStyle(.plain).disabled(locked && selected != tab)
                     .accessibilityAddTraits(selected==tab ? .isSelected:[])
             }
-        }.padding(5).glassSurface(25).padding(.horizontal,8).padding(.vertical,5)
+        }.padding(6).glassSurface(27).shadow(color:.black.opacity(0.32),radius:14,y:5).padding(.horizontal,12).padding(.vertical,7)
     }
 }
 struct GlassRoot:View {
