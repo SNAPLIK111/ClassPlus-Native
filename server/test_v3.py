@@ -92,3 +92,8 @@ with patch("email_auth.deliver",side_effect=lambda mail,code:codes.update({mail:
     assert get(f"/v3/thread/direct/{b}",ha2)["messages"][0]["id"]==mid
     with tx() as db:assert db.execute("SELECT COUNT(*) FROM push_devices").fetchone()[0]==0
 print("PASS: verified email and reset, sync, Unicode search, ACL, media, reply/forward/reactions/pins/folders, privacy, channels, groups, call authorization, push token cleanup.")
+
+# Verify provider selection and transport with fake credentials, never send real email.
+import unittest
+from test_email_delivery import EmailDeliveryTests
+assert unittest.TextTestRunner(verbosity=1).run(unittest.defaultTestLoader.loadTestsFromTestCase(EmailDeliveryTests)).wasSuccessful()
