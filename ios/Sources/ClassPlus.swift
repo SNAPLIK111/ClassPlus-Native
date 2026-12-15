@@ -6,6 +6,7 @@ let cpPanel = Color(red: 0.10, green: 0.16, blue: 0.23)
 let cpAccent = Color(red: 0.42, green: 0.86, blue: 0.78)
 
 @main struct ClassPlusApp: App {
+    @UIApplicationDelegateAdaptor(PushDelegate.self) var pushDelegate
     @StateObject private var session = Session()
     @StateObject private var progress = LocalProgress()
     var body: some Scene {
@@ -91,7 +92,7 @@ struct Composer: View {
         }.padding(9).background(cpPanel)
     }
 }
-struct AuthView: View {
+struct LegacyAuthView: View {
     @ObservedObject var session: Session
     @Environment(\.dismiss) private var dismiss
     @State private var login = ""

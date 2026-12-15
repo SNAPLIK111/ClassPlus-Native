@@ -30,6 +30,6 @@ for kind,count in (("room",2),("hero",3),("avatar",3)):
         a=root/f"ios/Sources/Assets.xcassets/{name}.imageset/{name}.png"
         b=root/f"android/app/src/main/res/drawable-nodpi/{name}.png"
         assert a.read_bytes()==b.read_bytes()
-assert '2.2.0' in (root/'ios/project.yml').read_text()
-assert '2.2.0' in (root/'android/app/build.gradle.kts').read_text()
+assert '3.0.0' in (root/'ios/project.yml').read_text()
+assert '3.0.0' in (root/'android/app/build.gradle.kts').read_text()
 print('PASS: restored native modules, mirrored assets and model manifest.')

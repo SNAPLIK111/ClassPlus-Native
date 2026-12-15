@@ -23,7 +23,7 @@ internal fun loadInbox(t:String):InboxSnapshot {
         Api.people(t).mapNotNull{p->Api.messages(t,p.id).lastOrNull()?.let{p to it}}
     }
     var error=""
-    val groups=try{JSONArray(Api.request("/groups",t)).objects().map{ChatGroup.from(it)}}catch(e:Exception){error=if(e is ApiError&&e.status==404)"Для групп обновите Render до 2.2." else e.message?:"Группы недоступны";emptyList()}
+    val groups=try{JSONArray(Api.request("/groups",t)).objects().map{ChatGroup.from(it)}}catch(e:Exception){error=if(e is ApiError&&e.status==404)"Для групп обновите Render до 3.0." else e.message?:"Группы недоступны";emptyList()}
     return InboxSnapshot(pairs.map{it.first},pairs.associate{it.first.id to it.second},groups,error)
 }
 private data class GroupMessage(val id:Int,val sender:Int,val name:String,val text:String,val created:Long){
@@ -74,6 +74,7 @@ private fun MainActivity.groupPicker(parent:LinearLayout,t:String,excluded:Set<I
     parent.addView(status);find()
 }
 internal fun MainActivity.showGroup(initial:ChatGroup){
+    if(initial.state=="active"){modern.thread(ChatRef("group",initial.id,initial.title,"Группа",owner=initial.owner));return}
     val t=token?:return;val uid=me?.id?:return
     setup("group",initial.title)
     val (_,list)=scroller(root)
@@ -111,7 +112,7 @@ internal fun MainActivity.showGroup(initial:ChatGroup){
     }
     onlineRefresh={reload()};reload()
 }
-private fun MainActivity.showGroupInfo(group:ChatGroup){
+internal fun MainActivity.showGroupInfo(group:ChatGroup){
     val t=token?:return;setup("groupInfo",group.title);val (_,list)=scroller(root);val status=txt("",14,secondary)
     list.addView(small("Вернуться в чат"){showGroup(group)});list.addView(status)
     groupWork(status,{members:List<Person>->

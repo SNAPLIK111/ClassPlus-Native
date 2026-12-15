@@ -2,6 +2,7 @@
 import os,tempfile
 os.environ.update(CLASSPLUS_DB=tempfile.mkdtemp()+"/test.sqlite3",OWNER_LOGIN="owner",OWNER_PASSWORD="temporary-owner-test-12345",MODERATOR_LOGIN="artem",MODERATOR_PASSWORD="temporary-mod-test-12345")
 from fastapi.testclient import TestClient
+os.environ["ALLOW_LEGACY_REGISTER"]="1"
 from app import app,init
 with TestClient(app) as c:
     login=c.post("/login",json={"login":"artem","password":"temporary-mod-test-12345"})

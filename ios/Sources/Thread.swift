@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-struct ThreadView: View {
+struct LegacyThreadView: View {
     @ObservedObject var session: Session
     let peer: Person
     @State private var messages: [Message] = []

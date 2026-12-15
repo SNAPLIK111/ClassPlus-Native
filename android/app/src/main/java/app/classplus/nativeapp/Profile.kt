@@ -44,9 +44,9 @@ internal fun MainActivity.showSettings(){
     setup("settings","Настройки");val (_,list)=scroller(root);list.setPadding(dp(16),dp(12),dp(16),dp(12))
     list.addView(txt("Сервер Класс+ (фиксированный)",19,Color.WHITE,true));list.addView(txt(Api.BASE,14,secondary));space(list)
     val status=txt("",14,accent)
-    list.addView(action("Проверить соединение"){if(!activeLoad){activeLoad=true;status.text="Проверка…";work({j:JSONObject->activeLoad=false;status.text=if(j.optBoolean("groups")&&j.optBoolean("avatars"))"Подключено · группы и фото доступны"else "Подключено · нужен сервер 2.2 для групп и фото"}){JSONObject(Api.request("/health"))}}})
+    list.addView(action("Проверить соединение"){if(!activeLoad){activeLoad=true;status.text="Проверка…";work({j:JSONObject->activeLoad=false;status.text=if(j.optBoolean("groups")&&j.optBoolean("avatars"))"Подключено · группы и фото доступны"else "Подключено · нужен сервер 3.0 для групп и фото"}){JSONObject(Api.request("/health"))}}})
     list.addView(status);space(list)
     item(list,"Нейросеть","Модель и локальная история","✦"){showAI()}
     list.addView(txt("Мир, школа и опыт сохраняются локально. Сообщения и онлайн-партии хранятся на сервере.",14,secondary))
-    space(list);list.addView(txt("Класс+ · 2.2.0",13,secondary))
+    space(list);list.addView(txt("Класс+ · 3.0.0",13,secondary))
 }

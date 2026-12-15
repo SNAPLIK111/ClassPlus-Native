@@ -32,7 +32,7 @@ struct SettingsView: View {
                     do {
                         let data=try await API.request("/health")
                         let json=try JSONSerialization.jsonObject(with:data) as? [String:Any]
-                        status=(json?["groups"] as? Bool == true && json?["avatars"] as? Bool == true) ? "Подключено · группы и фото доступны" : "Подключено · нужен сервер 2.2 для групп и фото"
+                        status=(json?["groups"] as? Bool == true && json?["avatars"] as? Bool == true) ? "Подключено · группы и фото доступны" : "Подключено · нужен сервер 3.0 для групп и фото"
                     } catch { status=error.localizedDescription }
                 }}.disabled(busy)
                 if busy { ProgressView() }
@@ -43,7 +43,7 @@ struct SettingsView: View {
                 Text("Выбор и удаление модели — в меню чата ИИ.").font(.caption).foregroundStyle(.secondary)
             }
             Section("Хранилище") { Text("Мир, школа и опыт сохраняются локально. Сообщения и онлайн-партии хранятся на сервере.").font(.subheadline) }
-            Text("Класс+ · 2.2.0").foregroundStyle(.secondary)
+            Text("Класс+ · 3.0.0").foregroundStyle(.secondary)
         }.navigationTitle("Настройки")
     }
 }

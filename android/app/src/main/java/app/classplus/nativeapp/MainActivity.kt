@@ -33,6 +33,7 @@ class MainActivity:Activity() {
     internal var onlineRefresh:(()->Unit)?=null
     internal var token:String?=null;internal var me:Person?=null
     internal lateinit var root:LinearLayout; internal var screen="";internal var epoch=0
+    internal val modern by lazy { ModernChats(this) }
     private var paused=false; internal var activeLoad=false;private var aiBusy=false;private var aiStopped=false;private var consent=false
     private var aiLines=mutableListOf<AILine>()
     private var choice=ModelChoice.STRONG
@@ -104,14 +105,17 @@ class MainActivity:Activity() {
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:android.content.Intent?){
         super.onActivityResult(requestCode,resultCode,data)
         if(requestCode==AVATAR_REQUEST && resultCode==RESULT_OK) data?.data?.let{processAvatar(it)}
+        modern.activityResult(requestCode,resultCode,data)
     }
+    override fun onRequestPermissionsResult(code:Int,permissions:Array<String>,results:IntArray){super.onRequestPermissionsResult(code,permissions,results);modern.permissionResult(code,results)}
     override fun onResume(){super.onResume();paused=false}
-    override fun onPause(){super.onPause();paused=true;if(aiBusy)stopAI()}
+    override fun onPause(){super.onPause();paused=true;if(aiBusy)stopAI();modern.stopRecording()}
     override fun onTrimMemory(level:Int){super.onTrimMemory(level);if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW&&aiBusy)stopAI()}
     override fun onDestroy(){main.removeCallbacksAndMessages(null);if(aiBusy)ai.cancel();workers.shutdownNow();aiWorker.shutdown();super.onDestroy()}
     @Deprecated("Native navigation")
     override fun onBackPressed(){when(screen){"inbox"->super.onBackPressed();"ai"->if(aiBusy){stopAI()}else showInbox();"staff","settings","achievements"->showProfile();"board","quiz","onlineGames","memory","tiles","snake","rps"->showGames();"onlineBoard"->showOnlineGames();"notes","formulas"->showSchool();"school"->showProfile();"newGroup","group","groupInfo","groupInvite"->showInbox();else->showInbox()}}
-    internal fun showInbox(){
+    internal fun showInbox(){modern.inbox()}
+    private fun legacyInbox(){
         val bar=setup("inbox","Чаты",false)
         if(me!=null)bar.addView(small("+"){AlertDialog.Builder(this).setItems(arrayOf("Личное сообщение","Создать группу")){_,i->if(i==0)showPeople()else showCreateGroup()}.show()})
         val q=edit("Поиск по чатам");inboxQuery=q
@@ -157,7 +161,10 @@ class MainActivity:Activity() {
             } catch(err:Throwable){main.post{if(epoch==e&&!isFinishing){activeLoad=false;groupError=err.message?:"Ошибка соединения";renderInbox()}}}
         }
     }
-    internal fun showAuth(register:Boolean=false){
+    internal fun showAuth(register:Boolean=false){modern.auth(if(register)"register" else "login")}
+    internal fun acceptLogin(j:JSONObject){storage.save(j.getString("token"));token=j.getString("token");me=Person.from(j.getJSONObject("user"));progress.select(me?.login);showInbox()}
+    internal fun clearLogin(){storage.clear();token=null;me=null;progress.select(null);showInbox()}
+    private fun legacyAuth(register:Boolean=false){
         setup("auth",if(register)"Регистрация" else "Вход")
         val (_,c)=scroller(root);c.setPadding(dp(20),dp(10),dp(20),dp(16))
         val name=edit("Имя");val login=edit("Логин");val pass=edit("Пароль").apply{inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD}
@@ -175,7 +182,7 @@ class MainActivity:Activity() {
             }
         };c.addView(submit);space(c);c.addView(small(if(register)"У меня есть аккаунт" else "Создать аккаунт"){showAuth(!register)})
     }
-    private fun showPeople(){
+    internal fun showPeople(){
         setup("people","Новый чат")
         val q=edit("Поиск по логину");root.addView(q,LinearLayout.LayoutParams(-1,-2).apply{setMargins(dp(15),0,dp(15),0)})
         val (_,list)=scroller(root)
@@ -203,7 +210,8 @@ class MainActivity:Activity() {
         r.addView(b,LinearLayout.LayoutParams(-2,-2));list.addView(r)
     }
     internal fun copy(s:String){(getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Класс+",s));toast("Скопировано")}
-    private fun showThread(p:Person){
+    private fun showThread(p:Person){modern.thread(ChatRef("direct",p.id,p.name,"@"+p.login,p.avatar))}
+    private fun legacyThread(p:Person){
         peer=p;lastMessage=null;setup("thread",p.name)
         val (scroll,list)=scroller(root);threadScroll=scroll;threadList=list
         var sending=false

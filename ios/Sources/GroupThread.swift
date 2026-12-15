@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-struct GroupThreadView:View {
+struct LegacyGroupThreadView:View {
     @ObservedObject var session:Session
     @State var group:ChatGroup
     @Environment(\.dismiss) private var dismiss
