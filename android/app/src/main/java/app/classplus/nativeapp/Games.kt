@@ -54,11 +54,11 @@ private class LocalBoard(val a:MainActivity,val computer:Boolean){
         cells(list,board,result.isEmpty()){i->
             if(result.isEmpty()&&board[i].isEmpty()){
                 board[i]=turn
-                if(!finish()){
+                if(!this@LocalBoard.finish()){
                     turn=if(turn=="X")"O" else "X"
                     if(computer&&turn=="O"){
                         TicTacToe.computer(board)?.let{board[it]="O"}
-                        if(!finish())turn="X"
+                        if(!this@LocalBoard.finish())turn="X"
                     }
                 }
                 show()
