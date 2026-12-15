@@ -4,6 +4,7 @@ os.environ["CLASSPLUS_DB"]=tempfile.mkdtemp()+"/test.sqlite3"
 os.environ["OWNER_LOGIN"]="owner"
 os.environ["OWNER_PASSWORD"]="owner-test-secret-12345"
 from fastapi.testclient import TestClient
+os.environ["ALLOW_LEGACY_REGISTER"]="1"
 from app import app
 def auth(token):return {"Authorization":"Bearer "+token}
 with TestClient(app) as c:

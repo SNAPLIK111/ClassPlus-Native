@@ -1,6 +1,7 @@
 import os,tempfile
 os.environ["CLASSPLUS_DB"]=tempfile.mkdtemp()+"/games.sqlite3"
 from fastapi.testclient import TestClient
+os.environ["ALLOW_LEGACY_REGISTER"]="1"
 from app import app
 with TestClient(app) as c:
     def reg(login):

@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-struct ThreadView: View {
+struct LegacyThreadView: View {
     @ObservedObject var session: Session
     let peer: Person
     @State private var messages: [Message] = []
@@ -107,7 +107,7 @@ struct ThreadView: View {
                 Task { await send() }
             }
         }
-        .background(cpBackground)
+        .background(GlassBackdrop())
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .toolbar { ToolbarItem(placement: .principal) { peerTitle } }

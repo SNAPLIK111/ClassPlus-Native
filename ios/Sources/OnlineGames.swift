@@ -109,7 +109,7 @@ struct OnlineBoardView: View {
                 if !error.isEmpty { Text(error).foregroundStyle(.orange) }
                 Button("Обновить") { Task { await refresh() } }.disabled(busy)
             }.padding(16)
-        }.background(cpBackground).navigationTitle("Онлайн-партия").navigationBarTitleDisplayMode(.inline)
+        }.background(GlassBackdrop()).navigationTitle("Онлайн-партия").navigationBarTitleDisplayMode(.inline)
             .confirmationDialog("Завершить партию?",isPresented:$leave,titleVisibility:.visible) {
                 Button("Подтвердить",role:.destructive) { Task { await send("/leave",[:]) } }
             }

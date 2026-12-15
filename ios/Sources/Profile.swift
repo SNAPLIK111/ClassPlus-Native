@@ -11,55 +11,53 @@ struct ProfileView: View {
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var avatarBusy = false
     var body: some View {
-        List {
-            Section {
-                VStack(spacing: 10) {
+        ScrollView {
+            VStack(spacing:10){
+                VStack(spacing:12) {
                     ProfilePhotoView(photo: session.me?.avatar ?? progress.data.photo, fallback: progress.data.avatar)
-                    Text(progress.data.nickname.isEmpty ? (session.me?.name ?? "Игрок") : progress.data.nickname).font(.title2.bold())
-                    Text("Уровень \(progress.data.level) · \(progress.data.xp%100)/100 XP").font(.subheadline)
-                    ProgressView(value:Double(progress.data.xp%100),total:100)
-                    HStack { Label("\(progress.data.coins)",systemImage:"circle.hexagongrid.fill"); Spacer(); Label("\(progress.data.wins)",systemImage:"trophy.fill"); Spacer(); Text("\(progress.data.xp) XP") }.font(.subheadline).foregroundStyle(cpAccent)
-                }.frame(maxWidth:.infinity).padding(.vertical,10)
-                PhotosPicker(selection:$selectedPhoto,matching:.images) { Label("Выбрать свою фотографию",systemImage:"photo") }.disabled(avatarBusy)
-                if !(session.me?.avatar ?? progress.data.photo ?? "").isEmpty {
-                    Button("Убрать фотографию",role:.destructive) { Task { await savePhoto("") } }.disabled(avatarBusy)
-                }
-                if avatarBusy { ProgressView() }
-                Text("Персонаж для мира").font(.caption).foregroundStyle(.secondary)
-                HStack {
-                    ForEach(0..<3) { i in
-                        Button { progress.data.avatar=i } label: {
-                            Image("avatar\(i)").resizable().scaledToFit().frame(width:58,height:58).clipShape(Circle())
-                                .overlay(Circle().stroke(progress.data.avatar==i ? cpAccent : Color.clear,lineWidth:3))
-                        }.buttonStyle(.plain)
+                        .overlay{Circle().strokeBorder(cpAccent.opacity(0.65),lineWidth:2)} 
+                    PhotosPicker(selection:$selectedPhoto,matching:.images) { Text("Выбрать свою фотографию") }
+                        .buttonStyle(GlassPrimaryStyle()).disabled(avatarBusy)
+                    if !(session.me?.avatar ?? progress.data.photo ?? "").isEmpty {
+                        Button("Убрать фотографию",role:.destructive) { Task { await savePhoto("") } }.disabled(avatarBusy)
                     }
-                }.frame(maxWidth:.infinity)
-                TextField("Локальное имя",text:$nickname)
-                Button("Сохранить имя") {
-                    let cleaned=nickname.trimmingCharacters(in:.whitespacesAndNewlines)
-                    if (2...32).contains(cleaned.count) { progress.data.nickname=cleaned;status="Имя сохранено." } else { status="Имя: от 2 до 32 символов." }
-                }
-                if !status.isEmpty { Text(status).font(.caption).foregroundStyle(.secondary) }
-                NavigationLink("Школа и заметки") { SchoolView(progress:progress) }
-                NavigationLink("Достижения") { AchievementsView(progress:progress) }
-                NavigationLink("Настройки") { SettingsView(session:session) }
-            }
-            if let me = session.me {
-                HStack { Avatar(name: me.name,photo:me.avatar); VStack(alignment: .leading) {
-                    Text(me.name).font(.headline)
-                    Text("@"+me.login).foregroundStyle(.secondary)
-                    if me.staff { Text(me.role == "owner" ? "Владелец" : "Модератор").foregroundStyle(cpAccent) }
-                } }
-                NavigationLink("Ограничения и апелляции") { StaffView(session: session, mode: "sanctions") }
-                if me.staff { NavigationLink("Жалобы") { StaffView(session: session, mode: "reports") } }
-                if me.role == "owner" {
-                    NavigationLink("Апелляции пользователей") { StaffView(session: session, mode: "appeals") }
-                    NavigationLink("Журнал действий") { StaffView(session: session, mode: "audit") }
-                    NavigationLink("Роли пользователей") { StaffView(session: session, mode: "roles") }
-                }
-                Button("Выйти", role: .destructive) { Task { await session.signOut() } }
-            } else { NavigationLink("Войти") { AuthView(session: session) } }
-        }.navigationTitle("Профиль").onAppear { nickname=progress.data.nickname }.onChange(of:progress.data.nickname) { nickname=$0 }
+                    if avatarBusy { ProgressView() }
+                    Text(progress.data.nickname.isEmpty ? (session.me?.name ?? "Игрок") : progress.data.nickname).font(.title2.bold())
+                    Text("Уровень \(progress.data.level) · \(progress.data.xp%100)/100 XP").font(.subheadline.weight(.semibold)).foregroundStyle(cpAccent)
+                    ProgressView(value:Double(progress.data.xp%100),total:100).tint(cpAccent)
+                    HStack(spacing:6){
+                        stat(progress.data.coins,"Монеты")
+                        stat(progress.data.wins,"Победы")
+                        stat(progress.data.xp,"XP")
+                    }
+                    Text("Персонаж для мира").font(.subheadline).foregroundStyle(cpMuted)
+                    HStack(spacing:8) {
+                        ForEach(0..<3) { i in
+                            Button { progress.data.avatar=i } label: {
+                                Image("avatar\(i)").resizable().scaledToFit().frame(width:62,height:62).clipShape(Circle())
+                                    .overlay(Circle().stroke(progress.data.avatar==i ? cpAccent : Color.clear,lineWidth:3))
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                    TextField("Локальное имя",text:$nickname).glassField()
+                    Button("Сохранить имя") {
+                        let cleaned=nickname.trimmingCharacters(in:.whitespacesAndNewlines)
+                        if (2...32).contains(cleaned.count) { progress.data.nickname=cleaned;status="Имя сохранено." } else { status="Имя: от 2 до 32 символов." }
+                    }.buttonStyle(GlassPrimaryStyle())
+                    if !status.isEmpty { Text(status).font(.caption).foregroundStyle(cpMuted) }
+                }.padding(16).glassSurface(24)
+                NavigationLink { SchoolView(progress:progress) } label: { GlassMenuRow(title:"Школа и заметки",subtitle:"Расписание и задания",icon:"calendar") }.buttonStyle(.plain)
+                NavigationLink { AchievementsView(progress:progress) } label: { GlassMenuRow(title:"Достижения",subtitle:"Ваш прогресс",icon:"star") }.buttonStyle(.plain)
+                NavigationLink { SettingsView(session:session) } label: { GlassMenuRow(title:"Настройки",subtitle:"Сервер и нейросеть",icon:"gearshape") }.buttonStyle(.plain)
+                if let me = session.me {
+                    HStack { Avatar(name:me.name,photo:me.avatar); VStack(alignment:.leading){Text(me.name).font(.headline);Text("@"+me.login).foregroundStyle(cpMuted);if me.staff{Text(me.role=="owner" ? "Владелец":"Модератор").foregroundStyle(cpAccent)}};Spacer() }.padding(13).glassSurface()
+                    staffLink("Ограничения и апелляции","sanctions")
+                    if me.staff{staffLink("Жалобы","reports")}
+                    if me.role=="owner"{staffLink("Апелляции пользователей","appeals");staffLink("Журнал действий","audit");staffLink("Роли пользователей","roles")}
+                    Button("Выйти",role:.destructive){Task{await session.signOut()}}.padding(12)
+                }else{NavigationLink { AuthView(session:session) } label:{GlassMenuRow(title:"Войти",subtitle:"Онлайн-аккаунт",icon:"person.badge.key")}.buttonStyle(.plain)}
+            }.padding(16)
+        }.background(GlassBackdrop()).navigationTitle("Профиль").onAppear{nickname=progress.data.nickname}.onChange(of:progress.data.nickname){nickname=$0}
         .onChange(of:selectedPhoto) { item in
             guard let item else { return }
             Task {
@@ -73,6 +71,13 @@ struct ProfileView: View {
                 } catch { status=error.localizedDescription }
             }
         }
+    }
+    private func stat(_ value:Int,_ label:String)->some View {
+        VStack(spacing:4){Text(String(value)).font(.title3.bold());Text(label).font(.caption).foregroundStyle(cpMuted)}
+            .frame(maxWidth:.infinity).padding(.vertical,9).glassSurface(14)
+    }
+    private func staffLink(_ title:String,_ mode:String)->some View {
+        NavigationLink { StaffView(session:session,mode:mode) } label:{GlassMenuRow(title:title,subtitle:"Управление аккаунтом",icon:"shield")}.buttonStyle(.plain)
     }
     private func savePhoto(_ photo:String) async {
         avatarBusy=true;defer{avatarBusy=false}

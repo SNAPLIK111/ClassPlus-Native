@@ -24,7 +24,7 @@ struct GroupMessage: Decodable,Identifiable {
     let created:Int
     var date:Date { Date(timeIntervalSince1970:Double(created)) }
 }
-struct InboxView:View {
+struct LegacyInboxView:View {
     @ObservedObject var session:Session
     @State private var dialogs:[DialogSummary]=[]
     @State private var groups:[ChatGroup]=[]
@@ -143,7 +143,7 @@ struct InboxView:View {
             let loaded:[ChatGroup]=try await API.get("/groups",token:token)
             if session.token==token && !Task.isCancelled {groups=loaded;groupError=""}
         } catch { if !Task.isCancelled {
-            session.handle(error);groupError=(error as? APIError)?.status==404 ? "Группы доступны после обновления Render до 2.2." : error.localizedDescription
+            session.handle(error);groupError=(error as? APIError)?.status==404 ? "Группы доступны после обновления Render до 3.0." : error.localizedDescription
         } }
     }
 }
@@ -170,7 +170,7 @@ struct GroupCreateView:View {
         guard let token=session.token,!busy else{return}
         busy=true;defer{busy=false}
         do {created=try await API.get("/groups",token:token,body:["title":title,"members":selected.map{$0.id}]);selected=[];title="";error="";open=true}
-        catch {session.handle(error);self.error=(error as? APIError)?.status==404 ? "Сначала обновите сервер до 2.2." : error.localizedDescription}
+        catch {session.handle(error);self.error=(error as? APIError)?.status==404 ? "Сначала обновите сервер до 3.0." : error.localizedDescription}
     }
 }
 struct GroupPeoplePicker:View {

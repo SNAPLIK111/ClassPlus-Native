@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-struct GroupThreadView:View {
+struct LegacyGroupThreadView:View {
     @ObservedObject var session:Session
     @State var group:ChatGroup
     @Environment(\.dismiss) private var dismiss
@@ -47,7 +47,7 @@ struct GroupThreadView:View {
                 }
                 Composer(text:$draft,busy:busy || session.me==nil){Task{await send()}}
             }
-        }.background(cpBackground).navigationTitle(group.title).navigationBarTitleDisplayMode(.inline).toolbar(.hidden,for:.tabBar)
+        }.background(GlassBackdrop()).navigationTitle(group.title).navigationBarTitleDisplayMode(.inline).toolbar(.hidden,for:.tabBar)
             .toolbar {ToolbarItem(placement:.navigationBarTrailing) {
                 if group.state=="active" {
                     Menu {

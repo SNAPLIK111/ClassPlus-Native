@@ -96,6 +96,7 @@ struct API {
             token = reply.token; me = reply.user
         } catch { self.error = error.localizedDescription }
     }
+    func accept(_ reply:LoginReply) throws { try SessionKey.save(reply.token);token=reply.token;me=reply.user;error=nil }
     func updateAvatar(_ value: String) async throws {
         guard let token else { throw APIError(text:"Войдите в аккаунт.",status:401) }
         do { let updated:Person = try await API.get("/profile/avatar",token:token,body:["image":value])

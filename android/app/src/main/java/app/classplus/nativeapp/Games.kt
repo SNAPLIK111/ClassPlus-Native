@@ -19,16 +19,40 @@ object TicTacToe {
         return free.randomOrNull()
     }
 }
+private data class GameCard(val title:String,val detail:String,val icon:String,val run:()->Unit)
 internal fun MainActivity.showGames(){
     setup("games","Игры",false)
-    val (_,list)=scroller(root)
-    item(list,"Крестики-нолики","Против компьютера","×"){LocalBoard(this,true).show()}
-    item(list,"На одном телефоне","Два игрока","○"){LocalBoard(this,false).show()}
-    item(list,"Онлайн с друзьями","Пригласить игрока","◎"){showOnlineGames()}
-    item(list,"Математика","5 вопросов","∑"){Quiz(this).show()}
-    item(list,"Числовые плитки","Соединяйте числа","▦"){TilesGame(this).show()}
-    item(list,"Найди пары","12 карточек","◈"){MemoryGame(this).show()}
-    item(list,"Камень, ножницы, бумага","5 раундов","✊"){RPSGame(this).show()}
+    val (_,list)=scroller(root);list.setPadding(dp(12),dp(5),dp(12),dp(12))
+    fun cards(items:List<GameCard>){
+        items.chunked(2).forEach{pair->
+            val r=row().apply{gravity=Gravity.TOP}
+            pair.forEach{g->
+                val c=col().apply{
+                    background=glassPanel(22);setPadding(dp(12),dp(12),dp(12),dp(12))
+                    isClickable=true;isFocusable=true;setOnClickListener{g.run()}
+                }
+                c.addView(txt(g.icon,26,accent,true).apply{gravity=Gravity.CENTER;background=glassPanel(13,true)},LinearLayout.LayoutParams(dp(42),dp(42)))
+                space(c,8);c.addView(txt(g.title,16,Color.WHITE,true).apply{maxLines=2})
+                c.addView(txt(g.detail,13,secondary).apply{maxLines=2})
+                r.addView(c,LinearLayout.LayoutParams(0,dp(144),1f).apply{setMargins(dp(4),dp(4),dp(4),dp(4))})
+            }
+            if(pair.size==1)r.addView(android.view.View(this),LinearLayout.LayoutParams(0,dp(144),1f).apply{setMargins(dp(4),dp(4),dp(4),dp(4))})
+            list.addView(r)
+        }
+    }
+    glassSection(list,"Крестики-нолики")
+    cards(listOf(GameCard("Против компьютера","Одиночная игра","×"){LocalBoard(this,true).show()},
+        GameCard("Два игрока","На одном телефоне","○"){LocalBoard(this,false).show()},
+        GameCard("Онлайн с друзьями","Пригласить игрока","◎"){showOnlineGames()}))
+    glassSection(list,"Мини-игры")
+    cards(listOf(GameCard("Математика","5 вопросов","∑"){Quiz(this).show()},
+        GameCard("Числовые плитки","До 2048","▦"){TilesGame(this).show()},
+        GameCard("Найди пары","12 карточек","◈"){MemoryGame(this).show()},
+        GameCard("Камень, ножницы, бумага","5 раундов","✊"){RPSGame(this).show()},
+        GameCard("Сапёр","6 мин","⚑"){MinesGame(this).show()},
+        GameCard("Пятнашки","Числа от 1 до 15","▦"){FifteenGame(this).show()},
+        GameCard("Четыре в ряд","С ИИ или вдвоём","●"){FourGame(this).show()},
+        GameCard("Угадай число","7 попыток","?"){GuessGame(this).show()}))
     tabs("games")
 }
 internal fun MainActivity.cells(parent:LinearLayout,board:List<String>,enabled:Boolean,play:(Int)->Unit){
@@ -54,11 +78,11 @@ private class LocalBoard(val a:MainActivity,val computer:Boolean){
         cells(list,board,result.isEmpty()){i->
             if(result.isEmpty()&&board[i].isEmpty()){
                 board[i]=turn
-                if(!finish()){
+                if(!this@LocalBoard.finish()){
                     turn=if(turn=="X")"O" else "X"
                     if(computer&&turn=="O"){
                         TicTacToe.computer(board)?.let{board[it]="O"}
-                        if(!finish())turn="X"
+                        if(!this@LocalBoard.finish())turn="X"
                     }
                 }
                 show()

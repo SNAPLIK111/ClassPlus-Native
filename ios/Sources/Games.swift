@@ -18,22 +18,40 @@ enum TicTacToe {
 struct GamesView: View {
     @ObservedObject var progress: LocalProgress
     @ObservedObject var session: Session
+    private let columns=[GridItem(.flexible(),spacing:8),GridItem(.flexible(),spacing:8)]
     var body: some View {
-        List {
-            Section("Крестики-нолики") {
-                NavigationLink { BoardView(progress: progress, versusComputer: true) } label: { Label("Против компьютера", systemImage: "cpu") }
-                NavigationLink { BoardView(progress: progress, versusComputer: false) } label: { Label("На одном телефоне", systemImage: "person.2") }
-                NavigationLink { OnlineGamesView(session: session) } label: { Label("Онлайн с друзьями", systemImage: "globe") }
-            }
-            Section("Офлайн-игры") {
-                NavigationLink { TilesView(progress:progress) } label: { Label("Числовые плитки",systemImage:"square.grid.3x3") }
-                NavigationLink { MemoryView(progress:progress) } label: { Label("Найди пары",systemImage:"square.on.square") }
-                NavigationLink { RPSView(progress:progress) } label: { Label("Камень, ножницы, бумага",systemImage:"hand.raised") }
-            }
-            Section("Викторины") {
-                NavigationLink { QuizView(progress: progress) } label: { Label("Математика · 5 вопросов", systemImage: "function") }
-            }
-        }.navigationTitle("Игры").scrollContentBackground(.hidden).background(cpBackground)
+        ScrollView {
+            VStack(alignment:.leading,spacing:10) {
+                Text("Крестики-нолики").font(.subheadline.weight(.semibold)).foregroundStyle(cpMuted)
+                LazyVGrid(columns:columns,spacing:8) {
+                    card("Против компьютера","Одиночная игра","×"){BoardView(progress:progress,versusComputer:true)}
+                    card("Два игрока","На одном телефоне","○"){BoardView(progress:progress,versusComputer:false)}
+                    card("Онлайн с друзьями","Пригласить игрока","◎"){OnlineGamesView(session:session)}
+                }
+                Text("Мини-игры").font(.subheadline.weight(.semibold)).foregroundStyle(cpMuted).padding(.top,8)
+                LazyVGrid(columns:columns,spacing:8) {
+                    card("Математика","5 вопросов","∑"){QuizView(progress:progress)}
+                    card("Числовые плитки","До 2048","▦"){TilesView(progress:progress)}
+                    card("Найди пары","12 карточек","◈"){MemoryView(progress:progress)}
+                    card("Камень, ножницы, бумага","5 раундов","✊"){RPSView(progress:progress)}
+                    card("Сапёр","6 мин","⚑"){MinesView(progress:progress)}
+                    card("Пятнашки","Числа от 1 до 15","▦"){FifteenView(progress:progress)}
+                    card("Четыре в ряд","С ИИ или вдвоём","●"){FourView(progress:progress)}
+                    card("Угадай число","7 попыток","?"){GuessView(progress:progress)}
+                }
+            }.padding(16)
+        }.background(GlassBackdrop()).navigationTitle("Игры")
+    }
+    private func card<Destination:View>(_ title:String,_ detail:String,_ icon:String,@ViewBuilder destination:()->Destination)->some View {
+        NavigationLink { destination() } label:{
+            VStack(alignment:.leading,spacing:6){
+                Text(icon).font(.system(size:26,weight:.semibold)).foregroundStyle(cpAccent)
+                    .frame(width:42,height:42).glassSurface(13,selected:true)
+                Text(title).font(.system(size:16,weight:.semibold)).foregroundStyle(.white).lineLimit(2)
+                Text(detail).font(.system(size:13)).foregroundStyle(cpMuted).lineLimit(2)
+                Spacer(minLength:0)
+            }.padding(12).frame(maxWidth:.infinity,alignment:.leading).frame(height:144).glassSurface(22)
+        }.buttonStyle(.plain)
     }
 }
 struct BoardCells: View {
@@ -71,7 +89,7 @@ struct BoardView: View {
             BoardCells(board: board, enabled: result.isEmpty, play: move)
             Button("Новая игра") { board = Array(repeating: "",count: 9); turn = "X"; result = "" }.buttonStyle(.borderedProminent)
             Spacer()
-        }.padding(16).background(cpBackground).navigationTitle("Крестики-нолики").navigationBarTitleDisplayMode(.inline)
+        }.padding(16).background(GlassBackdrop()).navigationTitle("Крестики-нолики").navigationBarTitleDisplayMode(.inline)
     }
     private func move(_ i: Int) {
         guard result.isEmpty, board[i].isEmpty else { return }
@@ -116,7 +134,7 @@ struct QuizView: View {
                 }
             }
             Spacer()
-        }.padding(18).background(cpBackground).navigationTitle("Математика").onAppear { if options.isEmpty { next() } }
+        }.padding(18).background(GlassBackdrop()).navigationTitle("Математика").onAppear { if options.isEmpty { next() } }
     }
     private func next() {
         a = Int.random(in: 2...12); b = Int.random(in: 2...12)

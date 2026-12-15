@@ -3,6 +3,7 @@ import base64,binascii,io
 from fastapi import Header
 from pydantic import BaseModel,Field
 from PIL import Image,ImageOps,UnidentifiedImageError
+from chat_v3 import blocked
 
 def init_messenger(c):
     c.execute("CREATE TABLE IF NOT EXISTS chat_groups (id INTEGER PRIMARY KEY, title TEXT NOT NULL, owner INTEGER NOT NULL REFERENCES users(id), created INTEGER NOT NULL)")
@@ -46,10 +47,10 @@ def register_messenger(app,tx,user,public,fail,now):
         row=c.execute("""SELECT g.id,g.title,g.owner,g.created,m.state,u.name AS owner_name,
             (SELECT COUNT(*) FROM group_members WHERE gid=g.id AND state='active') AS member_count
             FROM chat_groups g JOIN group_members m ON m.gid=g.id JOIN users u ON u.id=g.owner
-            WHERE g.id=? AND m.uid=? AND m.state IN ('active','pending')""",(gid,uid)).fetchone()
+            WHERE g.kind='group' AND g.id=? AND m.uid=? AND m.state IN ('active','pending')""",(gid,uid)).fetchone()
         if not row or (active and row["state"]!="active"):fail(404,"Группа недоступна.")
         result=dict(row)
-        last=c.execute("SELECT text,created FROM messages WHERE group_id=? ORDER BY id DESC LIMIT 1",(gid,)).fetchone() if row["state"]=="active" else None
+        last=c.execute("SELECT text,created FROM messages WHERE deleted=0 AND group_id=? ORDER BY id DESC LIMIT 1",(gid,)).fetchone() if row["state"]=="active" else None
         result.update(last_text=last["text"] if last else "",last_created=last["created"] if last else row["created"])
         return result
 
@@ -57,7 +58,7 @@ def register_messenger(app,tx,user,public,fail,now):
         ids=set(ids)-{uid}
         if not ids:fail(400,"Выберите хотя бы одного участника.")
         for member in ids:
-            if not c.execute("SELECT 1 FROM users WHERE id=?",(member,)).fetchone():fail(404,"Пользователь не найден.")
+            if not c.execute("SELECT 1 FROM users WHERE id=?",(member,)).fetchone() or blocked(c,uid,member):fail(404,"Пользователь недоступен.")
         existing={r["uid"]:r["state"] for r in c.execute("SELECT uid,state FROM group_members WHERE gid=?",(gid,))}
         # A declined or departed user is not re-invited into the same group.
         pending=set(k for k,v in existing.items() if v in ("pending","active"))
@@ -72,7 +73,7 @@ def register_messenger(app,tx,user,public,fail,now):
     def dialogs(authorization:str=Header(default="")):
         with tx() as c:
             uid=user(c,authorization)["id"]
-            rows=c.execute("""SELECT MAX(id) AS mid FROM messages WHERE group_id IS NULL AND (sender=? OR recipient=?)
+            rows=c.execute("""SELECT MAX(id) AS mid FROM messages WHERE deleted=0 AND group_id IS NULL AND (sender=? OR recipient=?)
             GROUP BY CASE WHEN sender=? THEN recipient ELSE sender END ORDER BY mid DESC LIMIT 100""",(uid,uid,uid)).fetchall()
             result=[]
             for row in rows:
@@ -96,7 +97,7 @@ def register_messenger(app,tx,user,public,fail,now):
     def groups(authorization:str=Header(default="")):
         with tx() as c:
             uid=user(c,authorization)["id"]
-            gids=c.execute("SELECT gid FROM group_members WHERE uid=? AND state IN ('active','pending') LIMIT 100",(uid,)).fetchall()
+            gids=c.execute("SELECT m.gid FROM group_members m JOIN chat_groups g ON g.id=m.gid WHERE g.kind='group' AND m.uid=? AND m.state IN ('active','pending') LIMIT 100",(uid,)).fetchall()
             return sorted([group(c,r["gid"],uid) for r in gids],key=lambda g:(g["last_created"],g["id"]),reverse=True)
 
     @app.post("/groups")
@@ -154,7 +155,7 @@ def register_messenger(app,tx,user,public,fail,now):
     def messages(gid:int,authorization:str=Header(default="")):
         with tx() as c:
             uid=user(c,authorization)["id"];group(c,gid,uid,True)
-            return [dict(r) for r in reversed(c.execute("SELECT m.id,m.sender,m.text,m.created,u.name AS sender_name FROM messages m JOIN users u ON u.id=m.sender WHERE m.group_id=? ORDER BY m.id DESC LIMIT 100",(gid,)).fetchall())]
+            return [dict(r) for r in reversed(c.execute("SELECT m.id,m.sender,m.text,m.created,u.name AS sender_name FROM messages m JOIN users u ON u.id=m.sender WHERE m.deleted=0 AND m.group_id=? ORDER BY m.id DESC LIMIT 100",(gid,)).fetchall())]
 
     @app.post("/groups/{gid}/messages")
     def send(gid:int,data:TextMessage,authorization:str=Header(default="")):

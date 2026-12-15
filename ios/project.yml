@@ -7,18 +7,24 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+packages:
+  LiveKit:
+    url: https://github.com/livekit/client-sdk-swift.git
+    exactVersion: "2.14.0"
 targets:
   ClassPlusNative:
     type: application
     platform: iOS
+    dependencies:
+      - package: LiveKit
     sources:
       - path: Sources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.classplus.native
         PRODUCT_NAME: ClassPlusNative
-        MARKETING_VERSION: "2.2.0"
-        CURRENT_PROJECT_VERSION: "40"
+        MARKETING_VERSION: "3.2.0"
+        CURRENT_PROJECT_VERSION: "52"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_OBJC_BRIDGING_HEADER: Native/classplus_ai.h
         LIBRARY_SEARCH_PATHS: "$(inherited) $(PROJECT_DIR)/Native"
@@ -29,6 +35,9 @@ targets:
       path: Info.plist
       properties:
         CFBundleDisplayName: "Класс+"
+        NSMicrophoneUsageDescription: "Голосовые сообщения и звонки в Класс+"
+        NSCameraUsageDescription: "Видеосообщения и видеозвонки в Класс+"
+        NSPhotoLibraryUsageDescription: "Выбор фото и видео для переписки"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

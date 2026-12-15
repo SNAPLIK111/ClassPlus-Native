@@ -1,0 +1,14 @@
+.gradle/
+**/.gradle/
+**/.cxx/
+**/build/
+native/build-ios/
+ios/Native/
+ios/ClassPlusNative.xcodeproj/
+ios/Info.plist
+dist/
+local.properties
+.DS_Store
+
+__pycache__/
+*.sqlite3

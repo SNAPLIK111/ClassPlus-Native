@@ -1,12 +1,14 @@
 name: ClassPlus - NATIVE (Swift + Kotlin)
 on:
+  push:
+    branches: [classplus-3-test]
   workflow_dispatch:
     inputs:
       platform:
         description: "Platform"
         type: choice
         required: true
-        default: iphone
+        default: both
         options:
           - iphone
           - android
@@ -14,8 +16,28 @@ on:
 permissions:
   contents: read
 jobs:
+  server-tests:
+    name: Server API tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test dependencies
+        run: pip install -r server/requirements.txt httpx
+      - name: Verify server functions
+        run: |
+          python server/test_api.py
+          python server/test_bootstrap_moderator.py
+          python server/test_games.py
+          python server/test_messenger.py
+          python server/test_migration.py
+          python server/test_v3.py
   iphone:
-    if: inputs.platform == 'both' || inputs.platform == 'iphone'
+    needs: server-tests
+    if: github.event_name == 'push' || inputs.platform == 'both' || inputs.platform == 'iphone'
     name: iPhone - SwiftUI (native)
     runs-on: macos-15
     timeout-minutes: 60
@@ -27,6 +49,9 @@ jobs:
         run: |
           sudo xcode-select -s /Applications/Xcode_26.2.app/Contents/Developer
           xcodebuild -version
+          swiftc -frontend -parse ios/Sources/*.swift
+          swiftc ios/Sources/PuzzleRules.swift tools/PuzzleRulesChecks.swift -o "$RUNNER_TEMP/puzzle-tests"
+          "$RUNNER_TEMP/puzzle-tests"
       - name: Build local AI library
         run: bash native/build-ios.sh
       - name: Generate native Xcode project
@@ -48,14 +73,15 @@ jobs:
           mkdir -p "$RUNNER_TEMP/package/Payload" dist
           ditto "$app" "$RUNNER_TEMP/package/Payload/ClassPlusNative.app"
           cd "$RUNNER_TEMP/package"
-          zip -qry "$GITHUB_WORKSPACE/dist/ClassPlus-NATIVE-iPhone.ipa" Payload
+          zip -qry "$GITHUB_WORKSPACE/dist/ClassPlus-NATIVE-3.2-iPhone.ipa" Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: ClassPlus-NATIVE-iPhone
-          path: dist/ClassPlus-NATIVE-iPhone.ipa
+          name: ClassPlus-NATIVE-3.2-iPhone
+          path: dist/ClassPlus-NATIVE-3.2-iPhone.ipa
           if-no-files-found: error
   android:
-    if: inputs.platform == 'both' || inputs.platform == 'android'
+    needs: server-tests
+    if: github.event_name == 'push' || inputs.platform == 'both' || inputs.platform == 'android'
     name: Android - Kotlin (native)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -70,11 +96,22 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
+      - name: Set up Android SDK command-line tools
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
       - name: Install Android SDK
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+        run: |
+          sdkmanager --version
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
       - name: Compile native APK
         working-directory: android
-        run: gradle :app:assembleRelease --no-daemon --stacktrace
+        env:
+          FCM_APP_ID: ${{ vars.FCM_APP_ID }}
+          FCM_API_KEY: ${{ vars.FCM_API_KEY }}
+          FCM_SENDER_ID: ${{ vars.FCM_SENDER_ID }}
+          FCM_PROJECT_ID: ${{ vars.FCM_PROJECT_ID }}
+        run: gradle :app:testReleaseUnitTest :app:assembleRelease --no-daemon --stacktrace
       - name: Verify native APK
         run: |
           set -euo pipefail
@@ -83,9 +120,9 @@ jobs:
           grep -Fx 'lib/arm64-v8a/libclassplus_ai.so' /tmp/apk-files.txt
           if grep -Ei 'godot|libflutter|flutter_assets|\.pck$' /tmp/apk-files.txt; then exit 1; fi
           mkdir -p dist
-          cp "$apk" dist/ClassPlus-NATIVE-Android.apk
+          cp "$apk" dist/ClassPlus-NATIVE-3.2-Android.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: ClassPlus-NATIVE-Android
-          path: dist/ClassPlus-NATIVE-Android.apk
+          name: ClassPlus-NATIVE-3.2-Android
+          path: dist/ClassPlus-NATIVE-3.2-Android.apk
           if-no-files-found: error

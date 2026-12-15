@@ -8,6 +8,10 @@ from fastapi import FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 from games import init_games, register_games
 from messenger import init_messenger, register_messenger
+from chat_v3 import init_v3, register_v3, direct_allowed
+from email_auth import init_email, register_email, configured as email_configured
+from calls import init_calls, register_calls, configured as calls_configured
+from push import init_push, register_push
 
 DB = Path(os.environ.get("CLASSPLUS_DB", "./classplus.sqlite3"))
 TTL = 7 * 86400
@@ -34,6 +38,7 @@ def tx():
     DB.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB, timeout=10)
     conn.row_factory = sqlite3.Row
+    conn.create_function("cf",1,lambda v:(v or "").casefold())
     conn.execute("PRAGMA foreign_keys=ON")
     try:
         conn.execute("BEGIN IMMEDIATE")
@@ -65,6 +70,10 @@ def init():
         """)
         init_games(c)
         init_messenger(c)
+        init_v3(c)
+        init_email(c)
+        init_calls(c)
+        init_push(c)
         owner=os.environ.get("OWNER_LOGIN","").strip().lower()
         password=os.environ.get("OWNER_PASSWORD","")
         if owner and password and not c.execute("SELECT id FROM users WHERE role='owner'").fetchone():
@@ -114,7 +123,7 @@ def recompute_mute(c, uid):
 async def lifespan(app):
     init()
     yield
-app=FastAPI(title="Class+ API",version="2.2.0",lifespan=lifespan)
+app=FastAPI(title="Class+ API",version="3.0.0",lifespan=lifespan)
 
 class Registration(BaseModel):
     login:str=Field(min_length=3,max_length=24)
@@ -143,10 +152,11 @@ class Role(BaseModel):
     role:str
 
 @app.get("/health")
-def health():return {"ok":True,"version":"2.2.0","online_games":True,"groups":True,"avatars":True}
+def health():return {"ok":True,"version":"3.0.0","messenger_v3":True,"email":email_configured(),"calls":calls_configured(),"online_games":True,"groups":True,"avatars":True}
 @app.post("/register")
 def register(data:Registration,request:Request):
     rate_limit(request,"register",15,300)
+    if os.getenv("ALLOW_LEGACY_REGISTER")!="1":fail(403,"Зарегистрируйтесь через подтверждение почты в версии 3.0.")
     login=data.login.lower().strip()
     if not valid_login(login) or len(data.name.strip())<2:fail(400,"Некорректный логин или имя.")
     with tx() as c:
@@ -157,7 +167,7 @@ def register(data:Registration,request:Request):
 def login(data:Login,request:Request):
     rate_limit(request,"login",20,60)
     with tx() as c:
-        row=c.execute("SELECT * FROM users WHERE login=?",(data.login.strip().lower(),)).fetchone()
+        row=c.execute("SELECT * FROM users WHERE login=?",(data.login.strip().lower().removeprefix("@"),)).fetchone()
         salt=row["salt"] if row else "00"*24
         calculated=hash_password(data.password,salt)
         if not row or not hmac.compare_digest(calculated,row["digest"]):fail(401,"Неверный логин или пароль.")
@@ -166,6 +176,7 @@ def login(data:Login,request:Request):
 def logout(authorization:str=Header(default="")):
     with tx() as c:
         user(c,authorization)
+        c.execute("DELETE FROM push_devices WHERE session_hash=?",(hashlib.sha256(authorization[7:].encode()).hexdigest(),))
         c.execute("DELETE FROM sessions WHERE token_hash=?",(hashlib.sha256(authorization[7:].encode()).hexdigest(),))
         return {"ok":True}
 @app.get("/me")
@@ -175,18 +186,19 @@ def me(authorization:str=Header(default="")):
 def people(authorization:str=Header(default=""),q:str=""):
     with tx() as c:
         u=user(c,authorization)
-        return [public(r) for r in c.execute("SELECT * FROM users WHERE id<>? AND login LIKE ? ORDER BY login LIMIT 40",(u["id"],"%"+q[:24]+"%"))]
+        return [public(r) for r in c.execute("SELECT * FROM users WHERE id<>? AND (instr(cf(login),cf(?))>0 OR instr(cf(name),cf(?))>0) ORDER BY login LIMIT 40",(u["id"],q.strip().removeprefix("@")[:32],q.strip().removeprefix("@")[:32]))]
 @app.get("/messages/{peer}")
 def messages(peer:int,authorization:str=Header(default="")):
     with tx() as c:
         u=user(c,authorization)
-        return [dict(r) for r in reversed(c.execute("SELECT * FROM messages WHERE group_id IS NULL AND ((sender=? AND recipient=?) OR (sender=? AND recipient=?)) ORDER BY id DESC LIMIT 100",(u["id"],peer,peer,u["id"])).fetchall())]
+        return [dict(r) for r in reversed(c.execute("SELECT * FROM messages WHERE deleted=0 AND group_id IS NULL AND ((sender=? AND recipient=?) OR (sender=? AND recipient=?)) ORDER BY id DESC LIMIT 100",(u["id"],peer,peer,u["id"])).fetchall())]
 @app.post("/messages")
 def send(data:Message,authorization:str=Header(default="")):
     with tx() as c:
         u=user(c,authorization)
         if u["muted_until"]>now():fail(403,"Отправка сообщений временно ограничена.")
         if data.recipient==u["id"] or not c.execute("SELECT id FROM users WHERE id=?",(data.recipient,)).fetchone():fail(404,"Получатель не найден.")
+        if not direct_allowed(c,u["id"],data.recipient):fail(403,"Получатель не принимает сообщения.")
         if not data.text.strip():fail(400,"Пустое сообщение.")
         if c.execute("SELECT COUNT(*) FROM messages WHERE sender=? AND created>?",(u["id"],now()-60)).fetchone()[0]>=30:fail(429,"Слишком много сообщений.")
         mid=c.execute("INSERT INTO messages(sender,recipient,text,created) VALUES(?,?,?,?)",(u["id"],data.recipient,data.text.strip(),now())).lastrowid
@@ -274,3 +286,8 @@ def journal(authorization:str=Header(default="")):
 register_games(app,tx,user,fail,now)
 
 register_messenger(app,tx,user,public,fail,now)
+
+push=register_push(app,tx,user,fail,now)
+register_v3(app,tx,user,public,fail,now,push)
+register_email(app,tx,user,fail,now,rate_limit,valid_login,make_account,issue,hash_password)
+register_calls(app,tx,user,fail,now,push)

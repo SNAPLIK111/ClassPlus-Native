@@ -4,6 +4,7 @@ os.environ["OWNER_LOGIN"]="owner"
 os.environ["OWNER_PASSWORD"]="owner-test-secret-12345"
 from fastapi.testclient import TestClient
 from PIL import Image
+os.environ["ALLOW_LEGACY_REGISTER"]="1"
 from app import app
 with TestClient(app) as c:
     def post(path,h,body,code=200):

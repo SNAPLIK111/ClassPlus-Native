@@ -42,15 +42,15 @@ struct WorldView: View {
                 meter("Настроение", value: d.mood, color: cpAccent, icon: "face.smiling")
                 meter("Чистота", value: d.cleanliness, color: .cyan, icon: "drop.fill")
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                    control("Покормить · 5 монет", icon: "fork.knife", action: .feed)
-                    control(d.isSleeping ? "Разбудить" : "Спать", icon: "moon.stars", action: .rest)
-                    control("Поиграть", icon: "gamecontroller", action: .play)
-                    control("Помыть", icon: "drop", action: .wash)
-                    control("Сменить комнату", icon: "house", action: .room)
+                    control("Покормить · 5 монет", icon: "♨", action: .feed)
+                    control(d.isSleeping ? "Разбудить" : "Спать", icon: "☾", action: .rest)
+                    control("Поиграть", icon: "◇", action: .play)
+                    control("Помыть", icon: "♧", action: .wash)
+                    control("Сменить комнату", icon: "⌂", action: .room)
                 }
                 if !message.isEmpty { Text(message).font(.subheadline).foregroundStyle(cpAccent) }
             }.padding(16)
-        }.background(cpBackground).navigationTitle("Мой мир")
+        }.background(GlassBackdrop()).navigationTitle("Мой мир")
             .alert("Имя питомца",isPresented:$rename) {
                 TextField("Имя",text:$name)
                 Button("Сохранить") { let n=name.trimmingCharacters(in:.whitespacesAndNewlines); if !n.isEmpty { progress.data.petName=String(n.prefix(30)) } }
@@ -61,14 +61,14 @@ struct WorldView: View {
     }
     func meter(_ name: String, value: Int, color: Color, icon: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack { Label(name, systemImage: icon); Spacer(); Text("\(value)/100").foregroundStyle(.secondary) }.font(.subheadline)
+            HStack { Text(name).fontWeight(.semibold); Spacer(); Text("\(value)/100").foregroundStyle(cpMuted) }.font(.subheadline)
             ProgressView(value: Double(value), total: 100).tint(color)
         }
     }
     func control(_ label: String, icon: String, action: CareAction) -> some View {
         Button { message = progress.care(action) } label: {
-            VStack(spacing: 8) { Image(systemName: icon).font(.title2); Text(label).font(.subheadline).multilineTextAlignment(.center) }
-                .frame(maxWidth: .infinity, minHeight: 72).background(cpPanel).clipShape(RoundedRectangle(cornerRadius: 14))
+            VStack(spacing: 8) { Text(icon).font(.system(size:24,weight:.semibold)).foregroundStyle(cpAccent); Text(label).font(.system(size:14)).multilineTextAlignment(.center) }
+                .frame(maxWidth: .infinity,minHeight:80).glassSurface(18)
         }.buttonStyle(.plain).disabled(d.isSleeping && action != .rest && action != .room)
     }
 }

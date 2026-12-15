@@ -3,6 +3,7 @@ import os,tempfile,sqlite3
 os.environ["CLASSPLUS_DB"]=tempfile.mkdtemp()+"/legacy.sqlite3"
 os.environ.pop("OWNER_LOGIN",None);os.environ.pop("OWNER_PASSWORD",None)
 os.environ.pop("MODERATOR_LOGIN",None);os.environ.pop("MODERATOR_PASSWORD",None)
+os.environ["ALLOW_LEGACY_REGISTER"]="1"
 from app import init,tx
 with sqlite3.connect(os.environ["CLASSPLUS_DB"]) as c:
     c.executescript("""
