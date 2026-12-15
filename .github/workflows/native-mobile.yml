@@ -39,7 +39,7 @@ jobs:
     needs: server-tests
     if: github.event_name == 'push' || inputs.platform == 'both' || inputs.platform == 'iphone'
     name: iPhone - SwiftUI (native)
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -52,11 +52,27 @@ jobs:
           swiftc -frontend -parse ios/Sources/*.swift
           swiftc ios/Sources/PuzzleRules.swift tools/PuzzleRulesChecks.swift -o "$RUNNER_TEMP/puzzle-tests"
           "$RUNNER_TEMP/puzzle-tests"
+      - name: Restore native AI library
+        id: ai-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ios/Native
+          key: ios-ai-xcode26.2-${{ hashFiles('native/CMakeLists.txt', 'native/build-ios.sh', 'native/src/**') }}
       - name: Build local AI library
+        if: steps.ai-cache.outputs.cache-hit != 'true'
         run: bash native/build-ios.sh
+      - name: Cache native AI library
+        if: steps.ai-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ios/Native
+          key: ${{ steps.ai-cache.outputs.cache-primary-key }}
       - name: Generate native Xcode project
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: |
-          brew install xcodegen
+          command -v xcodegen >/dev/null || brew install xcodegen
           cd ios
           xcodegen generate
       - name: Compile SwiftUI application

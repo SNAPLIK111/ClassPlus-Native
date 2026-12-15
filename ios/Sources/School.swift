@@ -36,7 +36,7 @@ struct SchoolView: View {
             }
         }
     }
-    private func chip(_ label:String,_ active:Bool,action:()->Void)->some View {
+    private func chip(_ label:String,_ active:Bool,action:@escaping ()->Void)->some View {
         Button(action:action){
             Text(label).font(.system(size:14,weight:.medium)).foregroundStyle(active ? cpAccent:cpMuted)
                 .frame(maxWidth:.infinity,minHeight:44).glassSurface(17,selected:active)
