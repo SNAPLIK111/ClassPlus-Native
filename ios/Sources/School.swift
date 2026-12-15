@@ -3,14 +3,15 @@ import SwiftUI
 let weekDays = ["Понедельник","Вторник","Среда","Четверг","Пятница","Суббота","Воскресенье"]
 struct SchoolView: View {
     @ObservedObject var progress: LocalProgress
-    @State private var tasks = true
+    @State private var tasks = false
     @State private var subject = ""
     @State private var text = ""
-    @State private var day = 0
+    @State private var day = (Calendar.current.component(.weekday,from:Date()) + 5) % 7
+    @State private var selectedDay = (Calendar.current.component(.weekday,from:Date()) + 5) % 7
     @State private var time = ""
     var body: some View {
         Form {
-            Picker("Раздел",selection: $tasks) { Text("Домашние задания").tag(true); Text("Расписание").tag(false) }.pickerStyle(.segmented)
+            Picker("Раздел",selection: $tasks) { Text("Расписание").tag(false); Text("Домашние задания").tag(true) }.pickerStyle(.segmented)
             if tasks {
                 Section("Задания") {
                     if progress.data.homework.isEmpty { Text("Нет заданий").foregroundStyle(.secondary) }
@@ -35,10 +36,18 @@ struct SchoolView: View {
                     }.disabled(subject.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
                 }
             } else {
+                Section {
+                    Picker("День недели",selection:$selectedDay) {
+                        Text("Вся неделя").tag(-1)
+                        ForEach(0..<7) { Text(weekDays[$0]).tag($0) }
+                    }
+                    Button("Сегодня") { selectedDay=(Calendar.current.component(.weekday,from:Date()) + 5) % 7 }
+                }
                 ForEach(0..<7) { index in
-                    let lessons = progress.data.lessons.filter { $0.day == index }
-                    if !lessons.isEmpty {
+                    let lessons = progress.data.lessons.filter { $0.day == index }.sorted { $0.time < $1.time }
+                    if selectedDay == -1 || selectedDay == index {
                         Section(weekDays[index]) {
+                            if lessons.isEmpty { Text("Нет уроков").foregroundStyle(.secondary) }
                             ForEach(lessons) { lesson in
                                 VStack(alignment: .leading) { Text(lesson.subject).font(.headline); Text(lesson.time).foregroundStyle(.secondary) }
                                     .swipeActions { Button("Удалить",role:.destructive) { progress.data.lessons.removeAll { $0.id == lesson.id } } }
@@ -52,13 +61,15 @@ struct SchoolView: View {
                     TextField("Время (08:30–09:15)",text:$time)
                     Button("Добавить") {
                         progress.data.lessons.append(Lesson(day:day,subject:String(subject.prefix(70)),time:String(time.prefix(50))))
-                        subject = ""; time = ""
+                        subject = ""; time = ""; selectedDay = day
                     }.disabled(subject.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || time.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
                 }
             }
             NavigationLink("Личные заметки") { NotesView(progress: progress) }
             NavigationLink("Калькулятор формул") { FormulaView() }
-        }.navigationTitle("Школа").onChange(of:tasks) { _ in subject = "" }
+        }.navigationTitle("Школа").scrollContentBackground(.hidden).background(cpBackground)
+            .onChange(of:tasks) { _ in subject = "" }
+            .onChange(of:selectedDay) { value in if value >= 0 { day=value } }
     }
 }
 struct NotesView: View {

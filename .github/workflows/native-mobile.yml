@@ -37,7 +37,7 @@ jobs:
           python server/test_v3.py
   iphone:
     needs: server-tests
-    if: github.event_name == 'workflow_dispatch' && (inputs.platform == 'both' || inputs.platform == 'iphone')
+    if: github.event_name == 'push' || inputs.platform == 'both' || inputs.platform == 'iphone'
     name: iPhone - SwiftUI (native)
     runs-on: macos-15
     timeout-minutes: 60
@@ -50,6 +50,8 @@ jobs:
           sudo xcode-select -s /Applications/Xcode_26.2.app/Contents/Developer
           xcodebuild -version
           swiftc -frontend -parse ios/Sources/*.swift
+          swiftc ios/Sources/PuzzleRules.swift tools/PuzzleRulesChecks.swift -o "$RUNNER_TEMP/puzzle-tests"
+          "$RUNNER_TEMP/puzzle-tests"
       - name: Build local AI library
         run: bash native/build-ios.sh
       - name: Generate native Xcode project
@@ -71,11 +73,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/package/Payload" dist
           ditto "$app" "$RUNNER_TEMP/package/Payload/ClassPlusNative.app"
           cd "$RUNNER_TEMP/package"
-          zip -qry "$GITHUB_WORKSPACE/dist/ClassPlus-NATIVE-3.0-iPhone.ipa" Payload
+          zip -qry "$GITHUB_WORKSPACE/dist/ClassPlus-NATIVE-3.1-iPhone.ipa" Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: ClassPlus-NATIVE-3.0-iPhone
-          path: dist/ClassPlus-NATIVE-3.0-iPhone.ipa
+          name: ClassPlus-NATIVE-3.1-iPhone
+          path: dist/ClassPlus-NATIVE-3.1-iPhone.ipa
           if-no-files-found: error
   android:
     needs: server-tests
@@ -109,7 +111,7 @@ jobs:
           FCM_API_KEY: ${{ vars.FCM_API_KEY }}
           FCM_SENDER_ID: ${{ vars.FCM_SENDER_ID }}
           FCM_PROJECT_ID: ${{ vars.FCM_PROJECT_ID }}
-        run: gradle :app:assembleRelease --no-daemon --stacktrace
+        run: gradle :app:testReleaseUnitTest :app:assembleRelease --no-daemon --stacktrace
       - name: Verify native APK
         run: |
           set -euo pipefail
@@ -118,9 +120,9 @@ jobs:
           grep -Fx 'lib/arm64-v8a/libclassplus_ai.so' /tmp/apk-files.txt
           if grep -Ei 'godot|libflutter|flutter_assets|\.pck$' /tmp/apk-files.txt; then exit 1; fi
           mkdir -p dist
-          cp "$apk" dist/ClassPlus-NATIVE-3.0-Android.apk
+          cp "$apk" dist/ClassPlus-NATIVE-3.1-Android.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: ClassPlus-NATIVE-3.0-Android
-          path: dist/ClassPlus-NATIVE-3.0-Android.apk
+          name: ClassPlus-NATIVE-3.1-Android
+          path: dist/ClassPlus-NATIVE-3.1-Android.apk
           if-no-files-found: error

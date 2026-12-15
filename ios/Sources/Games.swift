@@ -20,6 +20,9 @@ struct GamesView: View {
     @ObservedObject var session: Session
     var body: some View {
         List {
+            Section {
+                NavigationLink { SchoolView(progress:progress) } label: { Label("Школа · расписание и ДЗ",systemImage:"calendar") }
+            }
             Section("Крестики-нолики") {
                 NavigationLink { BoardView(progress: progress, versusComputer: true) } label: { Label("Против компьютера", systemImage: "cpu") }
                 NavigationLink { BoardView(progress: progress, versusComputer: false) } label: { Label("На одном телефоне", systemImage: "person.2") }
@@ -29,6 +32,12 @@ struct GamesView: View {
                 NavigationLink { TilesView(progress:progress) } label: { Label("Числовые плитки",systemImage:"square.grid.3x3") }
                 NavigationLink { MemoryView(progress:progress) } label: { Label("Найди пары",systemImage:"square.on.square") }
                 NavigationLink { RPSView(progress:progress) } label: { Label("Камень, ножницы, бумага",systemImage:"hand.raised") }
+            }
+            Section("Головоломки") {
+                NavigationLink { MinesView(progress:progress) } label: { Label("Сапёр",systemImage:"flag") }
+                NavigationLink { FifteenView(progress:progress) } label: { Label("Пятнашки",systemImage:"square.grid.4x3.fill") }
+                NavigationLink { FourView(progress:progress) } label: { Label("Четыре в ряд",systemImage:"circle.grid.3x3.fill") }
+                NavigationLink { GuessView(progress:progress) } label: { Label("Угадай число",systemImage:"number") }
             }
             Section("Викторины") {
                 NavigationLink { QuizView(progress: progress) } label: { Label("Математика · 5 вопросов", systemImage: "function") }

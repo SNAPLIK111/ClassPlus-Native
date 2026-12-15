@@ -20,8 +20,8 @@ android {
         applicationId = "app.classplus.nativeapp"
         minSdk = 26
         targetSdk = 34
-        versionCode = 50
-        versionName = "3.0.0"
+        versionCode = 51
+        versionName = "3.1.0"
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_static", "-DCMAKE_BUILD_TYPE=Release") } }
     }
@@ -32,6 +32,7 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation("io.livekit:livekit-android:2.15.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.google.firebase:firebase-messaging:24.1.2")

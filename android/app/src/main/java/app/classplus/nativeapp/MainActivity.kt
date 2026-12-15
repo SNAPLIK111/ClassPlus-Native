@@ -113,7 +113,7 @@ class MainActivity:Activity() {
     override fun onTrimMemory(level:Int){super.onTrimMemory(level);if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW&&aiBusy)stopAI()}
     override fun onDestroy(){main.removeCallbacksAndMessages(null);if(aiBusy)ai.cancel();workers.shutdownNow();aiWorker.shutdown();super.onDestroy()}
     @Deprecated("Native navigation")
-    override fun onBackPressed(){when(screen){"inbox"->super.onBackPressed();"ai"->if(aiBusy){stopAI()}else showInbox();"staff","settings","achievements"->showProfile();"board","quiz","onlineGames","memory","tiles","snake","rps"->showGames();"onlineBoard"->showOnlineGames();"notes","formulas"->showSchool();"school"->showProfile();"newGroup","group","groupInfo","groupInvite"->showInbox();else->showInbox()}}
+    override fun onBackPressed(){when(screen){"inbox"->super.onBackPressed();"ai"->if(aiBusy){stopAI()}else showInbox();"staff","settings","achievements"->showProfile();"board","quiz","onlineGames","memory","tiles","snake","rps","mines","fifteen","four","guess"->showGames();"onlineBoard"->showOnlineGames();"notes","formulas"->showSchool();"school"->showInbox();"newGroup","group","groupInfo","groupInvite"->showInbox();else->showInbox()}}
     internal fun showInbox(){modern.inbox()}
     private fun legacyInbox(){
         val bar=setup("inbox","Чаты",false)
@@ -258,9 +258,9 @@ class MainActivity:Activity() {
     }
     internal fun tabs(selected:String){
         val bar=row().apply{setBackgroundColor(panel)}
-        val names=listOf("inbox" to "Чаты","ai" to "Помощник","games" to "Игры","world" to "Мир","profile" to "Профиль")
+        val names=listOf("inbox" to "Чаты","ai" to "Помощник","games" to "Игры","world" to "Мир","school" to "Школа","profile" to "Профиль")
         for((key,label) in names){
-            val button=small(label){if(screen!=key){if(aiBusy){toast("Сначала остановите помощника.");return@small};when(key){"inbox"->showInbox();"ai"->showAI();"games"->showGames();"world"->showWorld();else->showProfile()}}}
+            val button=small(label){if(screen!=key){if(aiBusy){toast("Сначала остановите помощника.");return@small};when(key){"inbox"->showInbox();"ai"->showAI();"games"->showGames();"world"->showWorld();"school"->showSchool();else->showProfile()}}}
             button.textSize=13f;button.setPadding(0,dp(14),0,dp(14));button.setTextColor(if(key==selected)accent else secondary)
             bar.addView(button,LinearLayout.LayoutParams(0,-2,1f))
         }

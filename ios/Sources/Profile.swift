@@ -13,6 +13,9 @@ struct ProfileView: View {
     var body: some View {
         List {
             Section {
+                NavigationLink { SchoolView(progress:progress) } label: { Label("Школа · расписание и ДЗ",systemImage:"calendar") }
+            }
+            Section {
                 VStack(spacing: 10) {
                     ProfilePhotoView(photo: session.me?.avatar ?? progress.data.photo, fallback: progress.data.avatar)
                     Text(progress.data.nickname.isEmpty ? (session.me?.name ?? "Игрок") : progress.data.nickname).font(.title2.bold())
@@ -40,7 +43,6 @@ struct ProfileView: View {
                     if (2...32).contains(cleaned.count) { progress.data.nickname=cleaned;status="Имя сохранено." } else { status="Имя: от 2 до 32 символов." }
                 }
                 if !status.isEmpty { Text(status).font(.caption).foregroundStyle(.secondary) }
-                NavigationLink("Школа и заметки") { SchoolView(progress:progress) }
                 NavigationLink("Достижения") { AchievementsView(progress:progress) }
                 NavigationLink("Настройки") { SettingsView(session:session) }
             }

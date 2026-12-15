@@ -22,6 +22,7 @@ object TicTacToe {
 internal fun MainActivity.showGames(){
     setup("games","Игры",false)
     val (_,list)=scroller(root)
+    item(list,"Школа","Расписание и домашние задания","▤"){showSchool()}
     item(list,"Крестики-нолики","Против компьютера","×"){LocalBoard(this,true).show()}
     item(list,"На одном телефоне","Два игрока","○"){LocalBoard(this,false).show()}
     item(list,"Онлайн с друзьями","Пригласить игрока","◎"){showOnlineGames()}
@@ -29,6 +30,10 @@ internal fun MainActivity.showGames(){
     item(list,"Числовые плитки","Соединяйте числа","▦"){TilesGame(this).show()}
     item(list,"Найди пары","12 карточек","◈"){MemoryGame(this).show()}
     item(list,"Камень, ножницы, бумага","5 раундов","✊"){RPSGame(this).show()}
+    item(list,"Сапёр","6 мин · логическая игра","⚑"){MinesGame(this).show()}
+    item(list,"Пятнашки","Соберите числа от 1 до 15","▦"){FifteenGame(this).show()}
+    item(list,"Четыре в ряд","С компьютером или вдвоём","●"){FourGame(this).show()}
+    item(list,"Угадай число","7 попыток","?"){GuessGame(this).show()}
     tabs("games")
 }
 internal fun MainActivity.cells(parent:LinearLayout,board:List<String>,enabled:Boolean,play:(Int)->Unit){
