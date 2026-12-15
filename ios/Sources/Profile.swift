@@ -8,7 +8,7 @@ struct ProfileView: View {
                 HStack { Avatar(name: me.name); VStack(alignment: .leading) {
                     Text(me.name).font(.headline)
                     Text("@"+me.login).foregroundStyle(.secondary)
-                    if me.staff { Text(me.role == "owner" ? "Владелец" : "Модератор").foregroundStyle(accentColor) }
+                    if me.staff { Text(me.role == "owner" ? "Владелец" : "Модератор").foregroundStyle(cpAccent) }
                 } }
                 NavigationLink("Ограничения и апелляции") { StaffView(session: session, mode: "sanctions") }
                 if me.staff { NavigationLink("Жалобы") { StaffView(session: session, mode: "reports") } }
@@ -26,9 +26,13 @@ struct StaffView: View {
     @ObservedObject var session: Session
     let mode: String
     @State private var rows: [[String:Any]] = []
-    @State private var error = "", reason = "", endpoint = "", field = "reason"
+    @State private var error = ""
+    @State private var reason = ""
+    @State private var endpoint = ""
+    @State private var field = "reason"
     @State private var payload: [String:Any] = [:]
-    @State private var open = false, busy = false
+    @State private var open = false
+    @State private var busy = false
     var path: String { switch mode { case "reports": return "/moderation/reports"; case "appeals": return "/moderation/appeals"; case "roles": return "/people"; case "audit": return "/owner/audit"; default: return "/sanctions" } }
     func load() async {
         guard let token = session.token else { return }
@@ -45,48 +49,116 @@ struct StaffView: View {
         do { _ = try await API.request(path, token: token, body: body); await load() }
         catch { session.handle(error); self.error = error.localizedDescription }
     }
+    private var screenTitle: String {
+        switch mode {
+        case "reports": return "Жалобы"
+        case "appeals": return "Апелляции"
+        case "roles": return "Роли"
+        case "audit": return "Журнал"
+        default: return "Ограничения"
+        }
+    }
+    @ViewBuilder
+    private func staffRow(_ row: [String: Any]) -> some View {
+        let id = row["id"] as? Int ?? 0
+        switch mode {
+        case "reports":
+            reportRow(row, id: id)
+        case "appeals":
+            appealRow(row, id: id)
+        case "roles":
+            roleRow(row, id: id)
+        case "audit":
+            auditRow(row)
+        default:
+            sanctionRow(row, id: id)
+        }
+    }
+
+    private func reportRow(_ row: [String: Any], id: Int) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text("@" + (row["login"] as? String ?? "")).bold()
+            Text(row["text"] as? String ?? "")
+            Text(row["reason"] as? String ?? "").foregroundStyle(.secondary)
+            HStack {
+                Button("Отклонить") {
+                    prepare("/moderation/reports/\(id)", ["action": "dismiss"])
+                }
+                Spacer()
+                Button("Мут на час") {
+                    prepare("/moderation/reports/\(id)", ["action": "mute", "minutes": 60])
+                }
+            }
+        }.buttonStyle(.borderless)
+    }
+
+    private func appealRow(_ row: [String: Any], id: Int) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(row["text"] as? String ?? "").bold()
+            Text(row["reason"] as? String ?? "")
+            HStack {
+                Button("Отклонить") {
+                    prepare("/moderation/appeals/\(id)", ["accept": false])
+                }
+                Spacer()
+                Button("Принять") {
+                    prepare("/moderation/appeals/\(id)", ["accept": true])
+                }
+            }
+        }.buttonStyle(.borderless)
+    }
+
+    private func roleRow(_ row: [String: Any], id: Int) -> some View {
+        let role = row["role"] as? String ?? ""
+        let login = row["login"] as? String ?? ""
+        let name = row["name"] as? String ?? ""
+        let mod = role == "moderator"
+        return VStack(alignment: .leading, spacing: 9) {
+            Text(name).bold()
+            Text("@\(login) · \(role)")
+            if role != "owner" {
+                Button(mod ? "Снять роль" : "Назначить модератором") {
+                    prepare("/owner/roles/\(id)", ["role": mod ? "user" : "moderator"], field: "")
+                }
+            }
+        }.buttonStyle(.borderless)
+    }
+
+    private func auditRow(_ row: [String: Any]) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(row["action"] as? String ?? "").bold()
+            Text(row["detail"] as? String ?? "")
+            Text(row["login"] as? String ?? "").foregroundStyle(.secondary)
+        }
+    }
+
+    private func sanctionRow(_ row: [String: Any], id: Int) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(row["reason"] as? String ?? "").bold()
+            if let end = row["until"] as? Int {
+                Text(Date(timeIntervalSince1970: Double(end)), style: .date)
+            }
+            if row["revoked"] as? Int == 1 {
+                Text("Отменено")
+            } else if let status = row["appeal_status"] as? String {
+                Text("Апелляция: " + status)
+            } else {
+                Button("Обжаловать") {
+                    prepare("/appeals", ["sanction": id], field: "text")
+                }
+            }
+        }.buttonStyle(.borderless)
+    }
+
     var body: some View {
         List {
             if busy { ProgressView() }
             if !error.isEmpty { Text(error).foregroundStyle(.orange) }
             if rows.isEmpty && !busy { Text("Нет записей").foregroundStyle(.secondary) }
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                let id = row["id"] as? Int ?? 0
-                VStack(alignment: .leading, spacing: 9) {
-                    if mode == "reports" {
-                        Text("@"+(row["login"] as? String ?? "")).bold()
-                        Text(row["text"] as? String ?? "")
-                        Text(row["reason"] as? String ?? "").foregroundStyle(.secondary)
-                        HStack { Button("Отклонить") { prepare("/moderation/reports/\(id)", ["action":"dismiss"]) }; Spacer()
-                            Button("Мут на час") { prepare("/moderation/reports/\(id)", ["action":"mute", "minutes":60]) } }
-                    } else if mode == "appeals" {
-                        Text(row["text"] as? String ?? "").bold()
-                        Text(row["reason"] as? String ?? "")
-                        HStack { Button("Отклонить") { prepare("/moderation/appeals/\(id)", ["accept":false]) }; Spacer()
-                            Button("Принять") { prepare("/moderation/appeals/\(id)", ["accept":true]) } }
-                    } else if mode == "roles" {
-                        Text(row["name"] as? String ?? "").bold()
-                        Text("@"+(row["login"] as? String ?? "") + " · " + (row["role"] as? String ?? ""))
-                        if row["role"] as? String != "owner" {
-                            let mod = row["role"] as? String == "moderator"
-                            Button(mod ? "Снять роль" : "Назначить модератором") {
-                                prepare("/owner/roles/\(id)", ["role":mod ? "user":"moderator"], field: "")
-                            }
-                        }
-                    } else if mode == "audit" {
-                        Text(row["action"] as? String ?? "").bold()
-                        Text(row["detail"] as? String ?? "")
-                        Text(row["login"] as? String ?? "").foregroundStyle(.secondary)
-                    } else {
-                        Text(row["reason"] as? String ?? "").bold()
-                        if let end = row["until"] as? Int { Text(Date(timeIntervalSince1970: Double(end)), style: .date) }
-                        if row["revoked"] as? Int == 1 { Text("Отменено") }
-                        else if let status = row["appeal_status"] as? String { Text("Апелляция: "+status) }
-                        else { Button("Обжаловать") { prepare("/appeals", ["sanction":id], field: "text") } }
-                    }
-                }.buttonStyle(.borderless)
+            ForEach(rows.indices, id: \.self) { index in
+                staffRow(rows[index])
             }
-        }.navigationTitle(mode == "reports" ? "Жалобы" : mode == "appeals" ? "Апелляции" : mode == "roles" ? "Роли" : mode == "audit" ? "Журнал" : "Ограничения")
+        }.navigationTitle(screenTitle)
         .task { await load() }.refreshable { await load() }
         .alert("Подтвердить действие", isPresented: $open) {
             if !field.isEmpty { TextField("Причина", text: $reason) }

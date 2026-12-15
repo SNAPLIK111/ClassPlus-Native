@@ -56,9 +56,19 @@ enum Model {
             if line.text.count > remaining { break }
             kept.insert(line, at: 0); remaining -= line.text.count
         }
-        let safe = { (s: String) in s.replacingOccurrences(of: "<|im_start|>", with: "").replacingOccurrences(of: "<|im_end|>", with: "") }
-        return "<|im_start|>system\nТы школьный помощник Класс+. Отвечай на языке пользователя. Если не знаешь ответ, скажи об этом.<|im_end|>\n" +
-            kept.map { "<|im_start|>" + ($0.own ? "user" : "assistant") + "\n" + safe($0.text) + "<|im_end|>\n" }.joined() + "<|im_start|>assistant\n"
+        var prompt = "<|im_start|>system\nТы школьный помощник Класс+. Отвечай на языке пользователя. Если не знаешь ответ, скажи об этом.<|im_end|>\n"
+        for line in kept {
+            let role = line.own ? "user" : "assistant"
+            let clean = line.text.replacingOccurrences(of: "<|im_start|>", with: "")
+                .replacingOccurrences(of: "<|im_end|>", with: "")
+            prompt.append("<|im_start|>")
+            prompt.append(role)
+            prompt.append("\n")
+            prompt.append(clean)
+            prompt.append("<|im_end|>\n")
+        }
+        prompt.append("<|im_start|>assistant\n")
+        return prompt
     }
     static func reply(_ prompt: String, threads: Int32) async throws -> String {
         let path = file.path
@@ -83,7 +93,9 @@ struct AIView: View {
     @State private var warning = false
     @State private var downloading = false
     @State private var task: Task<Void, Never>?
-    @State private var draft = "", status = "", error = ""
+    @State private var draft = ""
+    @State private var status = ""
+    @State private var error = ""
     var busy: Bool { task != nil }
     var caution: String {
         "ОЗУ: \(Model.ram) МБ. " + (Model.ram < 3800 ? "Телефон может не справиться. " : "") +
@@ -126,30 +138,54 @@ struct AIView: View {
         }
     }
     func stop() { task?.cancel(); cp_cancel(); if busy { status = "Остановка…" } }
+    private var conversation: some View {
+        ScrollViewReader { reader in
+            ScrollView {
+                LazyVStack(spacing: 8) {
+                    if lines.isEmpty {
+                        Empty(icon: "sparkles", title: "Задайте вопрос", detail: "Нейросеть работает на вашем iPhone.")
+                    }
+                    ForEach(lines) { line in
+                        Bubble(text: line.text, own: line.own)
+                            .contextMenu { Button("Копировать") { UIPasteboard.general.string = line.text } }
+                    }
+                    Color.clear.frame(height: 1).id("end")
+                }
+                .padding(.vertical, 12)
+            }
+            .onChange(of: lines.count) { _ in reader.scrollTo("end", anchor: .bottom) }
+            .onAppear { reader.scrollTo("end", anchor: .bottom) }
+        }
+    }
+
+    private var downloadPanel: some View {
+        VStack(spacing: 12) {
+            Spacer()
+            Empty(icon: "sparkles", title: "Локальный ИИ", detail: "Qwen 2.5 · 429 МБ\nПосле загрузки интернет не нужен.")
+            Button("Скачать модель") { begin(download: true) }
+                .buttonStyle(.borderedProminent)
+                .disabled(busy)
+            Spacer()
+        }
+    }
+
+    private var progressPanel: some View {
+        HStack {
+            ProgressView()
+            Text(status).font(.caption)
+            Spacer()
+            Button("Стоп") { stop() }
+        }
+        .padding(12)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            if installed {
-                ScrollViewReader { reader in
-                    ScrollView { LazyVStack(spacing: 8) {
-                        if lines.isEmpty { Empty(icon: "sparkles", title: "Задайте вопрос", detail: "Нейросеть работает на вашем iPhone.") }
-                        ForEach(lines) { line in Bubble(text: line.text, own: line.own).contextMenu {
-                            Button("Копировать") { UIPasteboard.general.string = line.text }
-                        } }
-                        Color.clear.frame(height: 1).id("end")
-                    }.padding(.vertical, 12) }
-                    .onChange(of: lines.count) { _ in reader.scrollTo("end", anchor: .bottom) }
-                    .onAppear { reader.scrollTo("end", anchor: .bottom) }
-                }
-            } else {
-                Spacer()
-                Empty(icon: "sparkles", title: "Локальный ИИ", detail: "Qwen 2.5 · 429 МБ\nПосле загрузки интернет не нужен.")
-                Button("Скачать модель") { begin(download: true) }.buttonStyle(.borderedProminent).disabled(busy)
-                Spacer()
-            }
+            if installed { conversation } else { downloadPanel }
             if !error.isEmpty { Text(error).font(.caption).foregroundStyle(.orange).padding(10) }
-            if busy { HStack { ProgressView(); Text(status).font(.caption); Spacer(); Button("Стоп") { stop() } }.padding(12) }
+            if busy { progressPanel }
             if installed { Composer(text: $draft, busy: busy) { begin(download: false) } }
-        }.background(backgroundColor).navigationTitle("ИИ-помощник").navigationBarTitleDisplayMode(.inline)
+        }.background(cpBackground).navigationTitle("ИИ-помощник").navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .navigationBarTrailing) {
             Menu {
                 Button("Очистить историю", role: .destructive) { lines = []; try? Model.save(lines) }

@@ -1,8 +1,8 @@
 import SwiftUI
 
-let backgroundColor = Color(red: 0.06, green: 0.10, blue: 0.15)
-let panelColor = Color(red: 0.10, green: 0.16, blue: 0.23)
-let accentColor = Color(red: 0.42, green: 0.86, blue: 0.78)
+let cpBackground = Color(red: 0.06, green: 0.10, blue: 0.15)
+let cpPanel = Color(red: 0.10, green: 0.16, blue: 0.23)
+let cpAccent = Color(red: 0.42, green: 0.86, blue: 0.78)
 
 @main struct ClassPlusApp: App {
     @StateObject private var session = Session()
@@ -10,7 +10,7 @@ let accentColor = Color(red: 0.42, green: 0.86, blue: 0.78)
         WindowGroup {
             InboxView(session: session)
                 .preferredColorScheme(.dark)
-                .tint(accentColor)
+                .tint(cpAccent)
                 .task { await session.restore() }
         }
     }
@@ -21,7 +21,7 @@ struct Avatar: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 16).fill(ai ? Color(red: 0.14, green: 0.35, blue: 0.34) : Color(red: 0.25, green: 0.34, blue: 0.46))
-            if ai { Image(systemName: "sparkles").foregroundStyle(accentColor).font(.system(size: 23, weight: .semibold)) }
+            if ai { Image(systemName: "sparkles").foregroundStyle(cpAccent).font(.system(size: 23, weight: .semibold)) }
             else { Text(String(name.prefix(1)).uppercased()).font(.title2.bold()) }
         }.frame(width: 48, height: 48)
     }
@@ -50,7 +50,7 @@ struct Bubble: View {
                 if let time { Text(time, style: .time).font(.caption2).foregroundStyle(.secondary) }
             }
             .padding(.horizontal, 13).padding(.vertical, 9)
-            .background(own ? Color(red: 0.15, green: 0.34, blue: 0.30) : panelColor)
+            .background(own ? Color(red: 0.15, green: 0.34, blue: 0.30) : cpPanel)
             .clipShape(RoundedRectangle(cornerRadius: 17))
             if !own { Spacer(minLength: 40) }
         }.padding(.horizontal, 14)
@@ -65,20 +65,22 @@ struct Composer: View {
             TextField("Сообщение", text: $text, axis: .vertical)
                 .lineLimit(1...5)
                 .padding(11)
-                .background(backgroundColor)
+                .background(cpBackground)
                 .clipShape(RoundedRectangle(cornerRadius: 19))
             Button(action: send) {
                 Image(systemName: "arrow.up").font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(backgroundColor).frame(width: 44, height: 44)
-                    .background(accentColor).clipShape(Circle())
+                    .foregroundStyle(cpBackground).frame(width: 44, height: 44)
+                    .background(cpAccent).clipShape(Circle())
             }.disabled(busy || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        }.padding(9).background(panelColor)
+        }.padding(9).background(cpPanel)
     }
 }
 struct AuthView: View {
     @ObservedObject var session: Session
     @Environment(\.dismiss) private var dismiss
-    @State private var login = "", password = "", name = ""
+    @State private var login = ""
+    @State private var password = ""
+    @State private var name = ""
     @State private var register = false
     var body: some View {
         Form {
@@ -139,15 +141,15 @@ struct InboxView: View {
                         HStack(spacing: 13) { Avatar(name: "ИИ", ai: true)
                             VStack(alignment: .leading, spacing: 5) { Text("ИИ-помощник").font(.headline); Text("На устройстве").font(.subheadline).foregroundStyle(.secondary) }
                         }.padding(.vertical, 5)
-                    }.listRowBackground(backgroundColor)
+                    }.listRowBackground(cpBackground)
                 }
                 if session.me == nil {
-                    if session.busy { ProgressView().listRowBackground(backgroundColor) }
-                    else { NavigationLink("Войти", destination: AuthView(session: session)).listRowBackground(backgroundColor) }
-                    if let error = session.error { Text(error).foregroundStyle(.orange).listRowBackground(backgroundColor) }
+                    if session.busy { ProgressView().listRowBackground(cpBackground) }
+                    else { NavigationLink("Войти", destination: AuthView(session: session)).listRowBackground(cpBackground) }
+                    if let error = session.error { Text(error).foregroundStyle(.orange).listRowBackground(cpBackground) }
                 } else {
-                    if loading && dialogs.isEmpty { ProgressView().listRowBackground(backgroundColor) }
-                    if let error { Button("Повторить: " + error) { Task { await refresh() } }.listRowBackground(backgroundColor) }
+                    if loading && dialogs.isEmpty { ProgressView().listRowBackground(cpBackground) }
+                    if let error { Button("Повторить: " + error) { Task { await refresh() } }.listRowBackground(cpBackground) }
                     ForEach(dialogs) { p in
                         NavigationLink { ThreadView(session: session, peer: p) } label: {
                             HStack(spacing: 13) { Avatar(name: p.name)
@@ -158,14 +160,14 @@ struct InboxView: View {
                                 Spacer()
                                 if let m = previews[p.id] { Text(m.date, style: .time).font(.caption).foregroundStyle(.secondary) }
                             }.padding(.vertical, 5)
-                        }.listRowBackground(backgroundColor)
+                        }.listRowBackground(cpBackground)
                     }
                     if !loading && dialogs.isEmpty && error == nil {
-                        Empty(icon: "bubble.left", title: search.isEmpty ? "Пока нет диалогов" : "Ничего не найдено").listRowBackground(backgroundColor)
+                        Empty(icon: "bubble.left", title: search.isEmpty ? "Пока нет диалогов" : "Ничего не найдено").listRowBackground(cpBackground)
                     }
                 }
             }.listStyle(.plain)
-            .scrollContentBackground(.hidden).background(backgroundColor)
+            .scrollContentBackground(.hidden).background(cpBackground)
             .navigationTitle("Класс+")
             .searchable(text: $search, prompt: "Поиск по чатам")
             .toolbar {
@@ -186,7 +188,8 @@ struct InboxView: View {
 struct PeopleView: View {
     @ObservedObject var session: Session
     @State private var list: [Person] = []
-    @State private var query = "", error = ""
+    @State private var query = ""
+    @State private var error = ""
     var body: some View {
         List {
             if !error.isEmpty { Text(error).foregroundStyle(.orange) }
