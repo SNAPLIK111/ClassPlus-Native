@@ -1,5 +1,7 @@
 name: ClassPlus - NATIVE (Swift + Kotlin)
 on:
+  push:
+    branches: [classplus-3-test]
   workflow_dispatch:
     inputs:
       platform:
@@ -35,7 +37,7 @@ jobs:
           python server/test_v3.py
   iphone:
     needs: server-tests
-    if: inputs.platform == 'both' || inputs.platform == 'iphone'
+    if: github.event_name == 'workflow_dispatch' && (inputs.platform == 'both' || inputs.platform == 'iphone')
     name: iPhone - SwiftUI (native)
     runs-on: macos-15
     timeout-minutes: 60
@@ -77,7 +79,7 @@ jobs:
           if-no-files-found: error
   android:
     needs: server-tests
-    if: inputs.platform == 'both' || inputs.platform == 'android'
+    if: github.event_name == 'push' || inputs.platform == 'both' || inputs.platform == 'android'
     name: Android - Kotlin (native)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
