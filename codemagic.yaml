@@ -1,0 +1,47 @@
+workflows:
+  classplus-ios:
+    name: ClassPlus 3.2 - unsigned iPhone IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: 26.2
+    scripts:
+      - name: Verify server and native sources
+        script: |
+          set -e
+          python3 -m venv /tmp/classplus-venv
+          source /tmp/classplus-venv/bin/activate
+          pip install -r server/requirements.txt httpx
+          for test in test_api test_bootstrap_moderator test_games test_messenger test_migration test_v3; do
+            python "server/$test.py"
+          done
+          python tools/verify_native.py
+          swiftc -frontend -parse ios/Sources/*.swift
+          swiftc ios/Sources/PuzzleRules.swift tools/PuzzleRulesChecks.swift -o /tmp/puzzle-tests
+          /tmp/puzzle-tests
+      - name: Build native AI library
+        script: bash native/build-ios.sh
+      - name: Generate and compile Xcode project
+        script: |
+          set -e
+          export HOMEBREW_NO_AUTO_UPDATE=1
+          command -v xcodegen >/dev/null || brew install xcodegen
+          cd ios
+          xcodegen generate
+          xcodebuild -project ClassPlusNative.xcodeproj -scheme ClassPlusNative -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Verify and package unsigned IPA
+        script: |
+          set -euo pipefail
+          app=ios/build/Build/Products/Release-iphoneos/ClassPlusNative.app
+          test -f "$app/ClassPlusNative"
+          /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist" | grep -Fx app.classplus.native
+          if [ -n "$(find "$app" \( -iname '*godot*' -o -iname '*flutter*' -o -iname '*.pck' \) -print -quit)" ]; then exit 1; fi
+          mkdir -p dist
+          package=$(mktemp -d)
+          mkdir -p "$package/Payload"
+          ditto "$app" "$package/Payload/ClassPlusNative.app"
+          destination="$PWD/dist/ClassPlus-NATIVE-3.2-iPhone.ipa"
+          cd "$package"
+          zip -qry "$destination" Payload
+    artifacts:
+      - dist/*.ipa
