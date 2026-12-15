@@ -1,0 +1,45 @@
+name: ClassPlusNative
+options:
+  bundleIdPrefix: app.classplus
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+targets:
+  ClassPlusNative:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.classplus.native
+        PRODUCT_NAME: ClassPlusNative
+        MARKETING_VERSION: "2.0.0"
+        CURRENT_PROJECT_VERSION: "20"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_OBJC_BRIDGING_HEADER: Native/classplus_ai.h
+        LIBRARY_SEARCH_PATHS: "$(inherited) $(PROJECT_DIR)/Native"
+        OTHER_LDFLAGS: "$(inherited) -lclassplus_ai -lc++"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGNING_ALLOWED: "NO"
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: "Класс+"
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        ITSAppUsesNonExemptEncryption: false
+schemes:
+  ClassPlusNative:
+    build:
+      targets:
+        ClassPlusNative: all
