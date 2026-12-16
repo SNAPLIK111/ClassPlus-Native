@@ -10,6 +10,7 @@ import PhotosUI
     @ObservedObject var session:Session
     let chat:ChatRef
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var page:ChatPage?
     @State private var older:[ChatMessage]=[]
     @State private var draft=""
@@ -54,21 +55,27 @@ import PhotosUI
             if !error.isEmpty{Text(error).font(.caption).foregroundStyle(.orange).padding(8)}
             ScrollViewReader{reader in
                 ScrollView {
-                    LazyVStack(spacing:9){
+                    LazyVStack(spacing:6){
                         if page?.has_more==true || !older.isEmpty{Button("Загрузить предыдущие"){Task{await loadOlder()}}.disabled(loading).font(.caption).padding(8)}
                         if messages.isEmpty{Empty(icon:"bubble.left",title:query.isEmpty ? "Начните разговор":"Ничего не найдено")}
-                        ForEach(messages){m in messageRow(m).id(m.id)}
+                        ForEach(Array(messages.enumerated()),id:\.element.id){index,m in
+                            if index==0 || !Calendar.current.isDate(Date(timeIntervalSince1970:Double(messages[index-1].created)),inSameDayAs:Date(timeIntervalSince1970:Double(m.created))){
+                                Text(Date(timeIntervalSince1970:Double(m.created)).formatted(date:.abbreviated,time:.omitted))
+                                    .font(.caption.weight(.medium)).foregroundStyle(cpMuted).padding(.horizontal,12).padding(.vertical,5)
+                                    .background(.thinMaterial,in:Capsule()).padding(.top,7)
+                            }
+                            messageRow(m).id(m.id).transition(.opacity.combined(with:.offset(y:8)))
+                        }
                         Color.clear.frame(height:1).id("end")
-                    }.padding(.vertical,14)
-                }.onChange(of:page?.messages.last?.id){_ in if query.isEmpty{withAnimation(.easeOut(duration:0.2)){reader.scrollTo("end",anchor:.bottom)}}}
+                    }.padding(.vertical,12).animation(reduceMotion ? nil:.easeOut(duration:0.23),value:messages.map(\.id))
+                }.onChange(of:page?.messages.last?.id){_ in if query.isEmpty{withAnimation(reduceMotion ? nil:.easeOut(duration:0.24)){reader.scrollTo("end",anchor:.bottom)}}}
             }
             if writable {
                 composer
             } else if page != nil {Text("Только чтение").font(.caption).foregroundStyle(.secondary).padding(12)}
         }.background(GlassBackdrop()).navigationBarTitleDisplayMode(.inline).toolbar(.hidden,for:.tabBar)
-            .toolbarBackground(.ultraThinMaterial,for:.navigationBar)
             .toolbar{
-                ToolbarItem(placement:.principal){VStack(spacing:2){Text(chat.title).font(.headline).lineLimit(1);Text(subtitle).font(.caption).foregroundStyle(page?.online==true ? cpAccent:.secondary)}}
+                ToolbarItem(placement:.principal){HStack(spacing:8){ChatAvatar(chat:chat,size:33);VStack(alignment:.leading,spacing:2){Text(chat.title).font(.headline).lineLimit(1);Text(subtitle).font(.caption).foregroundStyle(page?.online==true || page?.typing==true ? cpAccent:cpMuted).lineLimit(1)}}}
                 ToolbarItem(placement:.navigationBarTrailing){Menu{
                     Button{searchOpen.toggle();if !searchOpen{query="";older=[];Task{await reload()}}}label:{Label("Поиск",systemImage:"magnifyingglass")}
                     if ["direct","group"].contains(chat.kind){
@@ -115,13 +122,13 @@ import PhotosUI
                         Button("Записать видео"){videoCapture=true}
                         Button("Голосовое"){Task{do{try await recorder.start()}catch{self.error=error.localizedDescription}}}
                         Menu("Стикеры"){ForEach(chatEmoji,id:\.self){e in Button(e){Task{await send(extra:["sticker":e],text:"")}}}}
-                    }label:{Image(systemName:"plus.circle.fill").font(.system(size:30)).foregroundStyle(cpAccent).frame(height:44)}
+                    }label:{Image(systemName:"paperclip").font(.system(size:22,weight:.medium)).foregroundStyle(cpAccent).frame(width:44,height:44)}
                     TextField("Сообщение",text:$draft,axis:.vertical).lineLimit(1...4).padding(10).background(Color.white.opacity(0.06),in:RoundedRectangle(cornerRadius:19))
                         .onChange(of:draft){s in if !s.isEmpty && Date().timeIntervalSince(lastTyping)>4{lastTyping=Date();Task{await typing()}}}
-                    Button{Task{if let m=editing{await action(m.id,"edit",draft);editing=nil;draft=""}else{await send()}}}label:{Image(systemName:"arrow.up").font(.headline).frame(width:44,height:44).background(cpAccent,in:Circle()).foregroundStyle(cpBackground)}.disabled(sending || draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+                    Button{Task{if let m=editing{await action(m.id,"edit",draft);editing=nil;draft=""}else{await send()}}}label:{Image(systemName:"paperplane.fill").font(.system(size:19,weight:.semibold)).frame(width:44,height:44).background(cpAccent,in:Circle()).foregroundStyle(cpBackground)}.buttonStyle(GlassPressStyle()).disabled(sending || draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
                 }.padding(.horizontal,10)
             }
-        }.padding(.vertical,9).background(.ultraThinMaterial)
+        }.padding(.vertical,8).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:29)).overlay{RoundedRectangle(cornerRadius:29).strokeBorder(.white.opacity(0.12))}.padding(.horizontal,9).padding(.bottom,5)
     }
     func messageRow(_ m:ChatMessage)->some View {
         let own=m.sender==session.me?.id
@@ -136,7 +143,10 @@ import PhotosUI
                 if let f=m.file{Button{Task{await download(m)}}label:{HStack{Image(systemName:f.mime.hasPrefix("image/") ? "photo":f.mime.hasPrefix("audio/") ? "waveform":f.mime.hasPrefix("video/") ? "play.rectangle":"doc");VStack(alignment:.leading){Text(f.name).lineLimit(2);Text(ByteCountFormatter.string(fromByteCount:Int64(f.size),countStyle:.file)).font(.caption2)};Image(systemName:"arrow.down.circle")}}.buttonStyle(.plain)}
                 if !m.reactions.isEmpty{HStack{ForEach(m.reactions){r in Button{Task{await action(m.id,"reaction",r.emoji)}}label:{Text("\(r.emoji) \(r.count)").font(.caption).padding(5).background(r.mine==1 ? cpAccent.opacity(0.3):Color.white.opacity(0.08),in:Capsule())}.buttonStyle(.plain)}}}
                 HStack{Spacer();if m.edited != nil{Text("изм.").font(.caption2)};Text(Date(timeIntervalSince1970:Double(m.created)),style:.time).font(.caption2)}.foregroundStyle(.secondary)
-            }.padding(12).background(own ? cpAccent.opacity(0.18):Color.white.opacity(0.065),in:RoundedRectangle(cornerRadius:20)).overlay(RoundedRectangle(cornerRadius:20).stroke(Color.white.opacity(0.08),lineWidth:1)).frame(maxWidth:310,alignment:own ? .trailing:.leading)
+            }.padding(.horizontal,13).padding(.vertical,9)
+                .background(LinearGradient(colors:own ? [Color(red:0.15,green:0.37,blue:0.43),Color(red:0.12,green:0.29,blue:0.38)] : [cpPanel,Color(red:0.11,green:0.19,blue:0.27)],startPoint:.topLeading,endPoint:.bottomTrailing),in:ChatBubbleShape(own:own))
+                .overlay{ChatBubbleShape(own:own).stroke(.white.opacity(0.08),lineWidth:1)}
+                .frame(maxWidth:310,alignment:own ? .trailing:.leading)
                 .contextMenu{
                     if writable{Button("Ответить"){reply=m;editing=nil}}
                     Button("Переслать"){forwarding=m}

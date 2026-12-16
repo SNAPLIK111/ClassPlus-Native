@@ -61,7 +61,7 @@ class MainActivity:Activity() {
         setContentView(root)
         val bar=row().apply{setPadding(dp(16),dp(4),dp(12),dp(4))}
         if(back)bar.addView(small("‹"){onBackPressed()})
-        bar.addView(txt(title,28,Color.WHITE,true),LinearLayout.LayoutParams(0,dp(54),1f).apply{gravity=Gravity.CENTER_VERTICAL})
+        bar.addView(txt(title,if(name=="modernThread")19 else 28,Color.WHITE,true).apply{gravity=Gravity.CENTER_VERTICAL;maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END},LinearLayout.LayoutParams(0,dp(54),1f).apply{gravity=Gravity.CENTER_VERTICAL})
         root.addView(bar)
         return bar
     }
@@ -112,7 +112,7 @@ class MainActivity:Activity() {
     override fun onTrimMemory(level:Int){super.onTrimMemory(level);if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW&&aiBusy)stopAI()}
     override fun onDestroy(){main.removeCallbacksAndMessages(null);if(aiBusy)ai.cancel();workers.shutdownNow();aiWorker.shutdown();super.onDestroy()}
     @Deprecated("Native navigation")
-    override fun onBackPressed(){when(screen){"inbox"->super.onBackPressed();"ai"->if(aiBusy){stopAI()}else showInbox();"staff","settings","achievements"->showProfile();"board","quiz","onlineGames","memory","tiles","snake","rps","mines","fifteen","four","guess"->showGames();"onlineBoard"->showOnlineGames();"notes","formulas"->showSchool();"school"->showInbox();"newGroup","group","groupInfo","groupInvite"->showInbox();else->showInbox()}}
+    override fun onBackPressed(){when(screen){"inbox"->super.onBackPressed();"ai"->if(aiBusy){stopAI()}else showInbox();"staff","settings","achievements"->showProfile();"board","quiz","onlineGames","memory","tiles","snake","rps","mines","fifteen","four","guess"->showGames();"onlineBoard"->showOnlineGames();"notes","formulas"->showSchool();"school"->showProfile();"newGroup","group","groupInfo","groupInvite"->showInbox();else->showInbox()}}
     internal fun showInbox(){modern.inbox()}
     private fun legacyInbox(){
         val bar=setup("inbox","Чаты",false)
@@ -257,17 +257,18 @@ class MainActivity:Activity() {
     }
     private var previousDockTab=-1
     internal fun tabs(selected:String){
-        val dock=FrameLayout(this).apply{background=glassPanel(27);elevation=dp(8).toFloat()}
-        val indicator=View(this).apply{background=glassPanel(19,true);importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO}
+        val dock=FrameLayout(this).apply{background=dockGlass();elevation=dp(12).toFloat();clipChildren=false;clipToPadding=false}
+        val indicator=View(this).apply{background=dockGlass(true);importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO}
         val bar=row().apply{setPadding(dp(6),dp(6),dp(6),dp(6))}
         dock.addView(indicator,FrameLayout.LayoutParams(0,dp(56)))
         dock.addView(bar,FrameLayout.LayoutParams(-1,-2))
-        val names=listOf("inbox" to "Чаты","ai" to "ИИ","games" to "Игры","world" to "Мир","school" to "Школа","profile" to "Профиль")
-        val selectedIndex=names.indexOfFirst{it.first==selected}
+        val names=listOf("inbox" to "Чаты","ai" to "Помощник","games" to "Игры","world" to "Мир","profile" to "Профиль")
+        val dockSelection=if(selected=="school")"profile" else selected
+        val selectedIndex=names.indexOfFirst{it.first==dockSelection}
         val oldIndex=previousDockTab
         previousDockTab=selectedIndex
         for((key,label) in names){
-            val active=key==selected;val tint=if(active)accent else secondary
+            val active=key==dockSelection;val tint=if(active)accent else secondary
             val button=col().apply{
                 gravity=Gravity.CENTER;isClickable=true;isFocusable=true;isSelected=active
                 contentDescription=label
@@ -278,18 +279,19 @@ class MainActivity:Activity() {
                     }
                 }
             }
-            button.addView(GlassIcon(this,key,tint),LinearLayout.LayoutParams(dp(23),dp(23)))
+            pressMotion(button)
+            button.addView(GlassIcon(this,key,tint),LinearLayout.LayoutParams(dp(24),dp(24)))
             button.addView(txt(label,10,tint,active).apply{gravity=Gravity.CENTER;maxLines=1;includeFontPadding=false},LinearLayout.LayoutParams(-1,dp(17)))
             bar.addView(button,LinearLayout.LayoutParams(0,dp(56),1f).apply{setMargins(dp(1),0,dp(1),0)})
         }
-        root.addView(dock,LinearLayout.LayoutParams(-1,-2).apply{setMargins(dp(12),dp(7),dp(12),dp(8))})
+        root.addView(dock,LinearLayout.LayoutParams(-1,-2).apply{setMargins(dp(15),dp(7),dp(15),dp(9))})
         bar.post{
             if(selectedIndex>=0 && bar.isAttachedToWindow){
                 val target=bar.getChildAt(selectedIndex)
                 indicator.layoutParams=FrameLayout.LayoutParams(target.width,target.height).apply{topMargin=target.top}
                 val finish=target.left.toFloat()
                 indicator.translationX=if(oldIndex in names.indices)bar.getChildAt(oldIndex).left.toFloat() else finish
-                indicator.animate().translationX(finish).setDuration(280).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+                if(android.animation.ValueAnimator.areAnimatorsEnabled())indicator.animate().translationX(finish).setDuration(340).setInterpolator(android.view.animation.DecelerateInterpolator(1.7f)).start() else indicator.translationX=finish
             }
         }
     }

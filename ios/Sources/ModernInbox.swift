@@ -3,6 +3,8 @@ import UIKit
 struct InboxView:View {
     @ObservedObject var session:Session
     @State private var chats:[ChatRef]=[]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var folderSelection
     @State private var query=""
     @State private var filter="Все"
     @State private var archive=false
@@ -39,15 +41,21 @@ struct InboxView:View {
                         Spacer()
                     }
                 } else {
-                    VStack(spacing:8) {
+                    VStack(spacing:9) {
                         HStack(spacing:12){
                             Image(systemName:"magnifyingglass").foregroundStyle(.secondary)
                             TextField("Поиск чатов и сообщений",text:$query).autocorrectionDisabled()
                             if !query.isEmpty {Button{query=""}label:{Image(systemName:"xmark.circle.fill")}}
-                        }.padding(13).glassSurface().padding(.horizontal)
+                        }.padding(.horizontal,13).padding(.vertical,11).background(.thinMaterial,in:Capsule()).overlay{Capsule().strokeBorder(.white.opacity(0.10))}.padding(.horizontal,16)
                         ScrollView(.horizontal,showsIndicators:false){
                             HStack(spacing:8){
-                                ForEach(filters,id:\.self){f in Button {withAnimation(.easeInOut(duration:0.2)){filter=f}} label:{Text(f).font(.subheadline.weight(.medium)).padding(.horizontal,16).padding(.vertical,9).background(filter==f ? cpAccent.opacity(0.20):Color.white.opacity(0.045),in:Capsule()).foregroundStyle(filter==f ? cpAccent:.secondary)}.buttonStyle(.plain)}
+                                ForEach(filters,id:\.self){f in
+                                    Button {withAnimation(reduceMotion ? nil:.spring(response:0.32,dampingFraction:0.83)){filter=f}} label:{
+                                        Text(f).font(.subheadline.weight(filter==f ? .semibold:.medium)).padding(.horizontal,15).padding(.vertical,9)
+                                            .background{if filter==f{Capsule().fill(cpAccent.opacity(0.16)).overlay{Capsule().strokeBorder(cpAccent.opacity(0.23))}.matchedGeometryEffect(id:"folder",in:folderSelection)}}
+                                            .foregroundStyle(filter==f ? cpAccent:cpMuted)
+                                    }.buttonStyle(GlassPressStyle()).accessibilityAddTraits(filter==f ? .isSelected:[])
+                                }
                             }.padding(.horizontal)
                         }
                         if !error.isEmpty {Text(error).font(.caption).foregroundStyle(.orange).padding(.horizontal)}
@@ -57,18 +65,17 @@ struct InboxView:View {
                             if visible.isEmpty {Empty(icon:"tray",title:"Нет чатов",detail:"Нажмите + для нового диалога.").listRowBackground(Color.clear)}
                             ForEach(visible){c in
                                 NavigationLink{destination(c)}label:{chatRow(c)}
-                                    .listRowBackground(Color.clear)
+                                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top:0,leading:16,bottom:0,trailing:16)).listRowSeparatorTint(cpMuted.opacity(0.12))
                                     .contextMenu{
                                         Button(c.pinned==1 ? "Открепить":"Закрепить"){Task{await preference(c,pin:c.pinned==0,arch:c.archived==1,folder:c.folder)}}
                                         Button(c.archived==1 ? "Вернуть из архива":"В архив"){Task{await preference(c,pin:c.pinned==1,arch:c.archived==0,folder:c.folder)}}
                                         Button("Папка…"){folder=c.folder;showPrefs=c}
                                     }.swipeActions(edge:.trailing){Button(c.archived==1 ? "Вернуть":"В архив"){Task{await preference(c,pin:c.pinned==1,arch:c.archived==0,folder:c.folder)}}.tint(cpAccent)}
                             }
-                        }.listStyle(.plain).scrollContentBackground(.hidden).refreshable{await refresh()}
+                        }.listStyle(.plain).scrollContentBackground(.hidden).animation(reduceMotion ? nil:.spring(response:0.3,dampingFraction:0.86),value:visible.map(\.id)).refreshable{await refresh()}
                     }
                 }
             }.navigationTitle(archive ? "Архив":"Чаты")
-                .toolbarBackground(.ultraThinMaterial,for:.navigationBar)
                 .toolbar{ToolbarItem(placement:.navigationBarLeading){if session.me != nil{Button{privacy=true}label:{Image(systemName:"slider.horizontal.3")}}}
                     ToolbarItem(placement:.navigationBarTrailing){if session.me != nil {Menu{
                         Button{newChat=true}label:{Label("Личное сообщение",systemImage:"person")}
@@ -103,16 +110,25 @@ struct InboxView:View {
         else {ModernThread(session:session,chat:c)}
     }
     func chatRow(_ c:ChatRef)->some View {
-        HStack(spacing:13) {
-            if c.kind=="direct" {Avatar(name:c.title,photo:c.avatar)}
-            else {Image(systemName:c.kind=="saved" ? "bookmark.fill":c.kind=="channel" ? "megaphone.fill":"person.2.fill").font(.title2).foregroundStyle(cpAccent).frame(width:48,height:48).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:16))}
-            VStack(alignment:.leading,spacing:4){
-                HStack{Text(c.title).font(.headline);if c.pinned==1{Image(systemName:"pin.fill").font(.caption).foregroundStyle(cpAccent)}}
-                Text(c.last_text.isEmpty ? c.subtitle:c.last_text).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+        HStack(spacing:12) {
+            ChatAvatar(chat:c)
+            VStack(alignment:.leading,spacing:6){
+                HStack(spacing:6){
+                    Text(c.title).font(.system(size:16,weight:.semibold)).lineLimit(1)
+                    if c.pinned==1{Image(systemName:"pin.fill").font(.caption2).foregroundStyle(cpAccent)}
+                    Spacer(minLength:4)
+                    if c.last_created>0{Text(chatTime(c.last_created)).font(.caption2).foregroundStyle(cpMuted)}
+                }
+                Text(c.last_text.isEmpty ? c.subtitle:c.last_text)
+                    .font(.system(size:14)).foregroundStyle(cpMuted).lineLimit(1)
             }
-            Spacer()
-            if c.last_created>0{Text(Date(timeIntervalSince1970:Double(c.last_created)),style:.time).font(.caption2).foregroundStyle(.secondary)}
-        }.padding(12).glassSurface()
+        }.frame(minHeight:73).contentShape(Rectangle())
+    }
+    func chatTime(_ seconds:Int)->String {
+        let date=Date(timeIntervalSince1970:Double(seconds))
+        if Calendar.current.isDateInToday(date){return date.formatted(date:.omitted,time:.shortened)}
+        if Calendar.current.isDateInYesterday(date){return "Вчера"}
+        return date.formatted(.dateTime.day().month(.abbreviated))
     }
     func refresh()async{
         guard let t=session.token else{return}

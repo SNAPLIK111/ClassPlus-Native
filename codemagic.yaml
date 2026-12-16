@@ -1,6 +1,6 @@
 workflows:
   classplus-ios:
-    name: ClassPlus 3.2.2 - unsigned iPhone IPA
+    name: ClassPlus 3.3.0 - unsigned iPhone IPA
     instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
@@ -40,13 +40,13 @@ workflows:
           package=$(mktemp -d)
           mkdir -p "$package/Payload"
           ditto "$app" "$package/Payload/ClassPlusNative.app"
-          destination="$PWD/dist/ClassPlus-NATIVE-3.2.2-iPhone.ipa"
+          destination="$PWD/dist/ClassPlus-NATIVE-3.3.0-iPhone.ipa"
           cd "$package"
           zip -qry "$destination" Payload
     artifacts:
       - dist/*.ipa
   classplus-android:
-    name: ClassPlus 3.2.2 - Android APK
+    name: ClassPlus 3.3.0 - Android APK
     instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
@@ -80,6 +80,6 @@ workflows:
           grep -Fx 'lib/arm64-v8a/libclassplus_ai.so' /tmp/classplus-apk-files.txt
           if grep -Ei 'godot|libflutter|flutter_assets|\.pck$' /tmp/classplus-apk-files.txt; then exit 1; fi
           mkdir -p dist
-          cp "$apk" dist/ClassPlus-NATIVE-3.2.2-Android.apk
+          cp "$apk" dist/ClassPlus-NATIVE-3.3.0-Android.apk
     artifacts:
       - dist/*.apk

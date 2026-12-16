@@ -42,8 +42,8 @@ android {
         applicationId = "app.classplus.nativeapp"
         minSdk = 26
         targetSdk = 34
-        versionCode = 54
-        versionName = "3.2.2"
+        versionCode = 55
+        versionName = "3.3.0"
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_static", "-DCMAKE_BUILD_TYPE=Release") } }
     }

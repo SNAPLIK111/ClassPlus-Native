@@ -73,11 +73,16 @@ internal class ModernChats(private val a:MainActivity){
                 AlertDialog.Builder(this).setItems(arrayOf("Личное сообщение","Создать группу","Каналы","Обычное SMS")){_,i->when(i){0->showPeople();1->showCreateGroup();2->channels();else->sms()}}.show()
             })
         }
-        val q=edit("Поиск чатов и сообщений")
+        val q=edit("Поиск чатов и сообщений").apply{setSingleLine(true);background=glassPanel(28);textSize=15f}
         val strip=HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=false};val filters=row();strip.addView(filters)
         if(me!=null){root.addView(q,LinearLayout.LayoutParams(-1,-2).apply{setMargins(dp(14),0,dp(14),dp(10))});root.addView(strip)}
         val (_,list)=scroller(root)
+        var lastListFingerprint:String?=null
         fun render(){
+            // Polling should never rebuild the chat list or restart UI animations if nothing changed.
+            val fingerprint=archive.toString()+"|"+filter+"|"+q.text.toString()+"|"+me?.id+"|"+inboxRows.hashCode()
+            if(lastListFingerprint==fingerprint)return
+            lastListFingerprint=fingerprint
             list.removeAllViews();filters.removeAllViews()
             if(me==null){
                 val card=col().apply{background=glassPanel(25);gravity=Gravity.CENTER_HORIZONTAL;setPadding(dp(20),dp(24),dp(20),dp(22))}
@@ -88,23 +93,52 @@ internal class ModernChats(private val a:MainActivity){
                 list.addView(card,LinearLayout.LayoutParams(-1,-2).apply{setMargins(dp(20),dp(38),dp(20),dp(14))});return
             }
             val fs=listOf("Все","Личные","Группы","Каналы")+inboxRows.map{it.folder}.filter{it.isNotBlank()}.distinct().sorted()
-            fs.forEach{f->filters.addView(small(f){filter=f;render()}.apply{setTextColor(if(f==filter)accent else secondary);background=rounded(if(f==filter)Color.argb(65,109,233,173)else Color.TRANSPARENT,22)})}
+            fs.forEach{f->filters.addView(small(f){filter=f;render()}.apply{setTextColor(if(f==filter)accent else secondary);background=rounded(if(f==filter)Color.argb(54,107,219,199)else Color.TRANSPARENT,22)})}
             list.addView(small(if(archive)"← Все чаты" else "Архив"){archive=!archive;inbox()})
             val text=q.text.toString().trim()
             val found=inboxRows.filter{it.archived==archive&&(filter=="Все"||filter=="Личные"&&it.kind in listOf("direct","saved")||filter=="Группы"&&it.kind=="group"||filter=="Каналы"&&it.kind=="channel"||it.folder==filter)&&(text.isEmpty()||it.title.contains(text,true)||it.subtitle.contains(text,true)||it.lastText.contains(text,true))}
             if(found.isEmpty())center(list,"Нет чатов")
             found.forEach{c->
                 val before=list.childCount
-                item(list,(if(c.pinned)"📌 " else "")+c.title,c.lastText.ifBlank{c.subtitle},when(c.kind){"saved"->"★";"channel"->"◉";"group"->"◎";else->c.title.take(1).uppercase()},c.avatar){go(c)}
+                val cell=row().apply{setPadding(dp(15),dp(10),dp(15),dp(10));gravity=Gravity.CENTER_VERTICAL;isClickable=true;isFocusable=true
+                    background=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Color.argb(32,107,219,199)),null,rounded(Color.WHITE,12))
+                    setOnClickListener{go(c)}
+                }
+                val image=decodeAvatar(c.avatar)
+                val av=if(image!=null) ImageView(this).apply{setImageBitmap(image);scaleType=ImageView.ScaleType.CENTER_CROP;background=rounded(panel,28);clipToOutline=true}
+                    else txt(when(c.kind){"saved"->"★";"channel"->"◉";"group"->"◎";else->c.title.take(1).uppercase()},21,Color.WHITE,true).apply{gravity=Gravity.CENTER;background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(58,121,142),Color.rgb(47,70,113))).apply{cornerRadius=dp(28).toFloat()}}
+                cell.addView(av,LinearLayout.LayoutParams(dp(54),dp(54)))
+                val detail=col().apply{setPadding(dp(12),0,0,0)}
+                val headline=row()
+                headline.addView(txt(c.title,16,Color.WHITE,true).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END},LinearLayout.LayoutParams(0,-2,1f))
+                if(c.pinned)headline.addView(txt("◆",10,accent).apply{setPadding(dp(3),0,dp(7),0);contentDescription="Закреплено"})
+                if(c.lastCreated>0)headline.addView(txt(chatDate(c.lastCreated),11,secondary).apply{setPadding(dp(6),0,0,0)})
+                detail.addView(headline)
+                detail.addView(txt(c.lastText.ifBlank{c.subtitle},14,secondary).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;setPadding(0,dp(5),0,0)})
+                cell.addView(detail,LinearLayout.LayoutParams(0,-2,1f))
+                list.addView(cell,LinearLayout.LayoutParams(-1,-2))
+                pressMotion(cell)
+
                 list.getChildAt(before)?.setOnLongClickListener{
                     AlertDialog.Builder(this).setTitle(c.title).setItems(arrayOf(if(c.pinned)"Открепить" else "Закрепить",if(c.archived)"Вернуть из архива" else "В архив","Папка…")){_,i->
                         when(i){0->pref(c,!c.pinned,c.archived,c.folder){refreshInbox(q.text.toString(),render={render()})};1->pref(c,c.pinned,!c.archived,c.folder){refreshInbox(q.text.toString(),render={render()})};else->textDialog("Название папки",c.folder){f->pref(c,c.pinned,c.archived,f){refreshInbox(q.text.toString(),render={render()})}}}
                     }.show();true
                 }
+                list.addView(View(this).apply{setBackgroundColor(Color.argb(24,166,184,204))},LinearLayout.LayoutParams(-1,dp(1)).apply{leftMargin=dp(81);rightMargin=dp(15)})
             }
         }
         watch(q){value->render();main.postDelayed({if(screen=="inbox"&&q.text.toString()==value)refreshInbox(value){render()}},350)};render();tabs("inbox")
         if(me!=null){refreshInbox(q.text.toString()){render()};onlineRefresh={refreshInbox(q.text.toString()){render()};pollCalls()}}
+    }
+    private fun chatDate(seconds:Long):String {
+        val date=Date(seconds*1000)
+        val day=SimpleDateFormat("yyyyMMdd",Locale.getDefault())
+        val yesterday=java.util.Calendar.getInstance().apply{add(java.util.Calendar.DAY_OF_YEAR,-1)}.time
+        return when(day.format(date)){
+            day.format(Date())->SimpleDateFormat("HH:mm",Locale.getDefault()).format(date)
+            day.format(yesterday)->"Вчера"
+            else->SimpleDateFormat("dd MMM",Locale.getDefault()).format(date)
+        }
     }
     private fun refreshInbox(query:String="",render:()->Unit){
         val t=a.token?:return;if(busy)return;busy=true
@@ -117,19 +151,19 @@ internal class ModernChats(private val a:MainActivity){
     fun thread(chat:ChatRef):Unit=with(a){
         stopRecording();busy=false;activeChat=chat
         val t=token?:return;val uid=me?.id?:return
-        val title=setup("modernThread",chat.title);root.background=glass()
-        val status=txt(chat.subtitle,13,secondary).apply{setPadding(dp(20),0,dp(20),dp(8))};root.addView(status)
+        val title=setup("modernThread",chat.title);root.background=glass();enterMotion(root,fromX=12,fromY=0)
+        val status=txt(chat.subtitle,13,secondary).apply{setPadding(dp(60),0,dp(20),dp(8))};root.addView(status)
         val query=edit("Поиск по сообщениям").apply{visibility=View.GONE};root.addView(query)
         val pin=txt("",13,accent).apply{visibility=View.GONE;setPadding(dp(12),dp(8),dp(12),dp(8))};root.addView(pin)
         val (scroll,list)=scroller(root)
-        val compose=row().apply{setPadding(dp(8),dp(7),dp(8),dp(7));background=rounded(Color.rgb(20,41,33),18)}
-        val input=edit("Сообщение").apply{maxLines=4};val context=txt("",13,accent);context.visibility=View.GONE
+        val compose=row().apply{setPadding(dp(8),dp(7),dp(8),dp(7));background=dockGlass()}
+        val input=edit("Сообщение").apply{maxLines=4;background=glassPanel(24)};val context=txt("",13,accent);context.visibility=View.GONE
         root.addView(context);val outer=col();outer.addView(compose);root.addView(outer)
-        val attach=action("+"){}
+        val attach=action("+"){}.apply{background=dockGlass(true);contentDescription="Прикрепить"}
         compose.addView(attach,LinearLayout.LayoutParams(dp(48),dp(48)))
         compose.addView(input,LinearLayout.LayoutParams(0,-2,1f))
-        val send=action("↑"){};compose.addView(send,LinearLayout.LayoutParams(dp(48),dp(48)))
-        var page=emptyList<JSONObject>();var older=emptyList<JSONObject>();var lastFingerprint="";var canWrite=false;var hasMore=false
+        val send=action("↑"){}.apply{background=rounded(accent,25);setTextColor(bg);contentDescription="Отправить"};pressMotion(attach);pressMotion(send);compose.addView(send,LinearLayout.LayoutParams(dp(48),dp(48)).apply{leftMargin=dp(6)})
+        var page=emptyList<JSONObject>();var older=emptyList<JSONObject>();var lastFingerprint="";var shownIds=emptySet<Int>();var canWrite=false;var hasMore=false
         var reply:Int?=null;var editing:Int?=null;var pinned:Int?=null;var lastTyping=0L
         fun resetContext(){reply=null;editing=null;context.visibility=View.GONE}
         context.setOnClickListener{resetContext()}
@@ -142,7 +176,7 @@ internal class ModernChats(private val a:MainActivity){
                 val result=j.getJSONArray("messages").objects()
                 if(before>0){older=result+older;hasMore=j.optBoolean("has_more")}else{page=result;if(older.isEmpty())hasMore=j.optBoolean("has_more")}
                 canWrite=j.optBoolean("can_write");compose.visibility=if(canWrite)View.VISIBLE else View.GONE
-                status.text=when{j.optBoolean("typing")->"печатает…";j.optBoolean("online")->"в сети";!canWrite->"Только чтение";else->chat.subtitle}
+                status.text=when{j.optBoolean("typing")->"печатает…";j.optBoolean("online")->"в сети";!canWrite->"Только чтение";else->chat.subtitle};status.setTextColor(if(j.optBoolean("online")||j.optBoolean("typing"))accent else secondary)
                 pinned=if(j.isNull("pinned"))null else j.getInt("pinned")
                 val all=(older+page).distinctBy{it.getInt("id")}
                 pin.visibility=if(pinned!=null)View.VISIBLE else View.GONE
@@ -153,7 +187,15 @@ internal class ModernChats(private val a:MainActivity){
                 list.removeAllViews()
                 if(hasMore&&all.isNotEmpty())list.addView(small("Загрузить предыдущие"){reload(all.first().getInt("id"))})
                 if(all.isEmpty())center(list,if(q.isEmpty())"Начните разговор" else "Ничего не найдено")
+                var lastDay=""
                 all.forEach{m->
+                    val date=Date(m.getLong("created")*1000)
+                    val day=SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(date)
+                    if(day!=lastDay){
+                        val stamp=txt(day,11,secondary,true).apply{gravity=Gravity.CENTER;background=glassPanel(18);setPadding(dp(12),dp(5),dp(12),dp(5))}
+                        list.addView(stamp,LinearLayout.LayoutParams(-2,-2).apply{gravity=Gravity.CENTER_HORIZONTAL;topMargin=dp(10);bottomMargin=dp(6)})
+                        lastDay=day
+                    }
                     val mid=m.getInt("id");val own=m.getInt("sender")==uid
                     val file=m.optJSONObject("file")
                     val content=buildString{
@@ -166,7 +208,7 @@ internal class ModernChats(private val a:MainActivity){
                         val reactions=m.optJSONArray("reactions")?.objects().orEmpty();if(reactions.isNotEmpty())append("\n"+reactions.joinToString("  "){it.getString("emoji")+" "+it.getInt("count")})
                     }
                     val r=row().apply{gravity=if(own)Gravity.END else Gravity.START;setPadding(dp(12),dp(4),dp(12),dp(4))}
-                    val bubble=col().apply{setPadding(dp(14),dp(11),dp(14),dp(8));background=rounded(if(own)Color.rgb(24,78,53)else Color.rgb(25,40,34),20)}
+                    val bubble=col().apply{setPadding(dp(14),dp(11),dp(14),dp(8));background=chatBubble(own)}
                     bubble.addView(txt(content.trim(),16).apply{maxWidth=(resources.displayMetrics.widthPixels*.72).toInt()})
                     bubble.addView(txt((if(!m.isNull("edited"))"изм.  " else "")+SimpleDateFormat("HH:mm",Locale.getDefault()).format(Date(m.getLong("created")*1000)),11,secondary).apply{gravity=Gravity.END})
                     if(file!=null)bubble.addView(small("Открыть файл"){download(mid)})
@@ -186,7 +228,9 @@ internal class ModernChats(private val a:MainActivity){
                         "Пожаловаться"->reason("Жалоба"){why->request(done={_:String->toast("Жалоба отправлена")}){Api.request("/reports",t,json("message_id" to mid,"reason" to why))}}
                     }}.show();true}
                     r.addView(bubble);list.addView(r)
+                    if(!firstTime&&before==0&&mid !in shownIds)enterMotion(r,fromY=7)
                 }
+                shownIds=all.map{it.getInt("id")}.toSet()
                 scroll.post{if(before==0&&q.isEmpty()&&(firstTime||oldY>=scroll.getChildAt(0).height-scroll.height-dp(180)))scroll.fullScroll(View.FOCUS_DOWN)else if(before==0)scroll.scrollTo(0,oldY)}
             }){JSONObject(Api.request(path,t))}
         }
