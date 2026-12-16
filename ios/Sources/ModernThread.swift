@@ -45,69 +45,269 @@ import PhotosUI
         if page?.online==true{return "в сети"}
         return chat.subtitle.isEmpty ? (chat.kind=="saved" ? "Личные заметки":""):chat.subtitle
     }
+    // Separate each SwiftUI result-builder expression so Xcode can type-check
+    // individual screens and presentation modifiers without one huge constraint graph.
     var body:some View {
-        VStack(spacing:0){
-            if searchOpen {TextField("Поиск по переписке",text:$query).padding(10).background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:12)).padding(8).onChange(of:query){_ in older=[];Task{await reload()}}}
-            if let pin=page?.pinned{
-                HStack{Image(systemName:"pin.fill");Text(messages.first(where:{$0.id==pin})?.summary ?? "Закреплённое сообщение #\(pin)").lineLimit(1);Spacer();Button{Task{await action(pin,"unpin")}}label:{Image(systemName:"xmark")}}
-                    .font(.subheadline).padding(12).background(.ultraThinMaterial)
+        removalConfirmation
+            .onDisappear { recorder.cancel() }
+    }
+
+    private var threadContent:some View {
+        VStack(spacing:0) {
+            if searchOpen { searchField }
+            if let pin = page?.pinned { pinnedBar(pin) }
+            if !error.isEmpty {
+                Text(error).font(.caption).foregroundStyle(.orange).padding(8)
             }
-            if !error.isEmpty{Text(error).font(.caption).foregroundStyle(.orange).padding(8)}
-            ScrollViewReader{reader in
-                ScrollView {
-                    LazyVStack(spacing:6){
-                        if page?.has_more==true || !older.isEmpty{Button("Загрузить предыдущие"){Task{await loadOlder()}}.disabled(loading).font(.caption).padding(8)}
-                        if messages.isEmpty{Empty(icon:"bubble.left",title:query.isEmpty ? "Начните разговор":"Ничего не найдено")}
-                        ForEach(Array(messages.enumerated()),id:\.element.id){index,m in
-                            if index==0 || !Calendar.current.isDate(Date(timeIntervalSince1970:Double(messages[index-1].created)),inSameDayAs:Date(timeIntervalSince1970:Double(m.created))){
-                                Text(Date(timeIntervalSince1970:Double(m.created)).formatted(date:.abbreviated,time:.omitted))
-                                    .font(.caption.weight(.medium)).foregroundStyle(cpMuted).padding(.horizontal,12).padding(.vertical,5)
-                                    .background(.thinMaterial,in:Capsule()).padding(.top,7)
-                            }
-                            messageRow(m).id(m.id).transition(.opacity.combined(with:.offset(y:8)))
-                        }
-                        Color.clear.frame(height:1).id("end")
-                    }.padding(.vertical,12).animation(reduceMotion ? nil:.easeOut(duration:0.23),value:messages.map(\.id))
-                }.onChange(of:page?.messages.last?.id){_ in if query.isEmpty{withAnimation(reduceMotion ? nil:.easeOut(duration:0.24)){reader.scrollTo("end",anchor:.bottom)}}}
-            }
+            timeline
             if writable {
                 composer
-            } else if page != nil {Text("Только чтение").font(.caption).foregroundStyle(.secondary).padding(12)}
-        }.background(GlassBackdrop()).navigationBarTitleDisplayMode(.inline).toolbar(.hidden,for:.tabBar)
-            .toolbar{
-                ToolbarItem(placement:.principal){HStack(spacing:8){ChatAvatar(chat:chat,size:33);VStack(alignment:.leading,spacing:2){Text(chat.title).font(.headline).lineLimit(1);Text(subtitle).font(.caption).foregroundStyle(page?.online==true || page?.typing==true ? cpAccent:cpMuted).lineLimit(1)}}}
-                ToolbarItem(placement:.navigationBarTrailing){Menu{
-                    Button{searchOpen.toggle();if !searchOpen{query="";older=[];Task{await reload()}}}label:{Label("Поиск",systemImage:"magnifyingglass")}
-                    if ["direct","group"].contains(chat.kind){
-                        Button{Task{await startCall(false)}}label:{Label("Аудиозвонок",systemImage:"phone")}
-                        Button{Task{await startCall(true)}}label:{Label("Видеозвонок",systemImage:"video")}
-                    }
-                    if chat.kind=="direct" {
-                        Button(role:.destructive){Task{await block()}}label:{Label("Заблокировать",systemImage:"hand.raised")}
-                    }
-                    if chat.kind=="group"{Button{Task{await info()}}label:{Label("Участники",systemImage:"person.2")}}
-                    if chat.kind=="group" || (chat.kind=="channel" && chat.owner != session.me?.id){Button("Покинуть",role:.destructive){Task{await leave()}}}
-                }label:{Image(systemName:"ellipsis.circle")}}
+            } else if page != nil {
+                Text("Только чтение").font(.caption).foregroundStyle(.secondary).padding(12)
             }
-            .navigationDestination(isPresented:$groupOpen){if let groupInfo{GroupInfoView(session:session,group:groupInfo)}}
-            .task{while !Task.isCancelled && session.me != nil{await reload();if ticket==nil && incoming==nil{await pollCalls()};try? await Task.sleep(nanoseconds:3_000_000_000)}}
-            .fileImporter(isPresented:$importFile,allowedContentTypes:[.item],allowsMultipleSelection:false){result in
-                if case .success(let urls)=result,let url=urls.first{Task{await sendFile(url)}}else if case .failure(let e)=result{error=e.localizedDescription}
+        }
+        .background(GlassBackdrop())
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden,for:.tabBar)
+    }
+
+    private var searchField:some View {
+        TextField("Поиск по переписке",text:$query)
+            .padding(10)
+            .background(.ultraThinMaterial,in:RoundedRectangle(cornerRadius:12))
+            .padding(8)
+            .onChange(of:query) { _ in
+                older = []
+                Task { await reload() }
+            }
+    }
+
+    private func pinnedBar(_ pin:Int)->some View {
+        let summary = messages.first(where: { $0.id == pin })?.summary
+            ?? "Закреплённое сообщение #\(pin)"
+        return HStack {
+            Image(systemName:"pin.fill")
+            Text(summary).lineLimit(1)
+            Spacer()
+            Button { Task { await action(pin,"unpin") } } label: {
+                Image(systemName:"xmark")
+            }
+        }
+        .font(.subheadline)
+        .padding(12)
+        .background(.ultraThinMaterial)
+    }
+
+    private struct TimelineEntry:Identifiable {
+        let message:ChatMessage
+        let dateHeader:Date?
+        var id:Int { message.id }
+    }
+
+    private var timelineEntries:[TimelineEntry] {
+        let calendar = Calendar.current
+        var previous:Date?
+        return messages.map { message in
+            let date = Date(timeIntervalSince1970:Double(message.created))
+            let newDay = previous.map { !calendar.isDate($0,inSameDayAs:date) } ?? true
+            previous = date
+            return TimelineEntry(message:message,dateHeader:newDay ? date:nil)
+        }
+    }
+
+    private var timeline:some View {
+        let entries = timelineEntries
+        return ScrollViewReader { reader in
+            ScrollView {
+                messageList(entries)
+            }
+            .onChange(of:page?.messages.last?.id) { _ in
+                if query.isEmpty {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration:0.24)) {
+                        reader.scrollTo("end",anchor:.bottom)
+                    }
+                }
+            }
+        }
+    }
+
+    private func messageList(_ entries:[TimelineEntry])->some View {
+        LazyVStack(spacing:6) {
+            if page?.has_more == true || !older.isEmpty {
+                Button("Загрузить предыдущие") { Task { await loadOlder() } }
+                    .disabled(loading).font(.caption).padding(8)
+            }
+            if entries.isEmpty {
+                Empty(icon:"bubble.left",title:query.isEmpty ? "Начните разговор":"Ничего не найдено")
+            }
+            ForEach(entries) { entry in
+                timelineRow(entry)
+            }
+            Color.clear.frame(height:1).id("end")
+        }
+        .padding(.vertical,12)
+        .animation(reduceMotion ? nil : .easeOut(duration:0.23),value:entries.map(\.id))
+    }
+
+    @ViewBuilder private func timelineRow(_ entry:TimelineEntry)->some View {
+        if let date = entry.dateHeader {
+            dateSeparator(date)
+        }
+        messageRow(entry.message)
+            .id(entry.id)
+            .transition(AnyTransition.opacity.combined(with:.offset(x:0,y:8)))
+    }
+
+    private func dateSeparator(_ date:Date)->some View {
+        Text(date.formatted(date:.abbreviated,time:.omitted))
+            .font(.caption.weight(.medium))
+            .foregroundStyle(cpMuted)
+            .padding(.horizontal,12)
+            .padding(.vertical,5)
+            .background(.thinMaterial,in:Capsule())
+            .padding(.top,7)
+    }
+
+    private var threadTitle:some View {
+        let online = page?.online == true || page?.typing == true
+        return HStack(spacing:8) {
+            ChatAvatar(chat:chat,size:33)
+            VStack(alignment:.leading,spacing:2) {
+                Text(chat.title).font(.headline).lineLimit(1)
+                Text(subtitle).font(.caption)
+                    .foregroundStyle(online ? cpAccent:cpMuted)
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    private var threadMenu:some View {
+        Menu {
+            Button {
+                searchOpen.toggle()
+                if !searchOpen {
+                    query = ""
+                    older = []
+                    Task { await reload() }
+                }
+            } label: {
+                Label("Поиск",systemImage:"magnifyingglass")
+            }
+            if ["direct","group"].contains(chat.kind) {
+                Button { Task { await startCall(false) } } label: {
+                    Label("Аудиозвонок",systemImage:"phone")
+                }
+                Button { Task { await startCall(true) } } label: {
+                    Label("Видеозвонок",systemImage:"video")
+                }
+            }
+            if chat.kind == "direct" {
+                Button(role:.destructive) { Task { await block() } } label: {
+                    Label("Заблокировать",systemImage:"hand.raised")
+                }
+            }
+            if chat.kind == "group" {
+                Button { Task { await info() } } label: {
+                    Label("Участники",systemImage:"person.2")
+                }
+            }
+            if chat.kind == "group" || (chat.kind == "channel" && chat.owner != session.me?.id) {
+                Button("Покинуть",role:.destructive) { Task { await leave() } }
+            }
+        } label: {
+            Image(systemName:"ellipsis.circle")
+        }
+    }
+
+    private var navigatedContent:some View {
+        threadContent
+            .toolbar {
+                ToolbarItem(placement:.principal) { threadTitle }
+                ToolbarItem(placement:.navigationBarTrailing) { threadMenu }
+            }
+            .navigationDestination(isPresented:$groupOpen) {
+                if let groupInfo { GroupInfoView(session:session,group:groupInfo) }
+            }
+            .task {
+                while !Task.isCancelled && session.me != nil {
+                    await reload()
+                    if ticket == nil && incoming == nil { await pollCalls() }
+                    try? await Task.sleep(nanoseconds:3_000_000_000)
+                }
+            }
+    }
+
+    private var importedContent:some View {
+        navigatedContent
+            .fileImporter(isPresented:$importFile,allowedContentTypes:[.item],allowsMultipleSelection:false) { result in
+                switch result {
+                case .success(let urls):
+                    if let url = urls.first { Task { await sendFile(url) } }
+                case .failure(let failure):
+                    error = failure.localizedDescription
+                }
             }
             .photosPicker(isPresented:$photosOpen,selection:$pickedPhoto,matching:.any(of:[.images,.videos]))
-            .onChange(of:pickedPhoto){item in if let item{Task{await sendPhoto(item);pickedPhoto=nil}}}
-            .sheet(isPresented:$videoCapture){CameraVideo{url in videoCapture=false;if let url{Task{await sendFile(url)}}}}
-            .sheet(item:$preview){f in FileViewer(file:f)}
-            .sheet(item:$forwarding){m in ForwardPicker(session:session,message:m){forwarding=nil;Task{await reload()}}}
-            .fullScreenCover(item:$ticket){t in CallScreen(session:session,ticket:t)}
-            .alert("Входящий звонок",isPresented:Binding(get:{incoming != nil},set:{if !$0{incoming=nil}}),presenting:incoming){c in
-                Button("Принять"){Task{await respond(c,true)}}
-                Button("Отклонить",role:.cancel){Task{await respond(c,false)}}
-            }message:{c in Text(c.caller_name+(c.video==1 ? " · видео":" · аудио"))}
-            .alert("Жалоба",isPresented:$reportOpen){TextField("Причина",text:$reason);Button("Отправить"){Task{await sendReport()}};Button("Отмена",role:.cancel){}}
-            .confirmationDialog("Удалить сообщение для всех?",isPresented:Binding(get:{delete != nil},set:{if !$0{delete=nil}}),titleVisibility:.visible,presenting:delete){m in Button("Удалить",role:.destructive){Task{await action(m.id,"delete")};delete=nil}}
-            .onDisappear{recorder.cancel()}
+            .onChange(of:pickedPhoto) { item in
+                if let item { Task { await sendPhoto(item); pickedPhoto = nil } }
+            }
     }
+
+    private var sheetContent:some View {
+        importedContent
+            .sheet(isPresented:$videoCapture) {
+                CameraVideo { url in
+                    videoCapture = false
+                    if let url { Task { await sendFile(url) } }
+                }
+            }
+            .sheet(item:$preview) { file in FileViewer(file:file) }
+            .sheet(item:$forwarding) { message in
+                ForwardPicker(session:session,message:message) {
+                    forwarding = nil
+                    Task { await reload() }
+                }
+            }
+            .fullScreenCover(item:$ticket) { call in CallScreen(session:session,ticket:call) }
+    }
+
+    private var incomingPresented:Binding<Bool> {
+        Binding(get:{ incoming != nil },set:{ if !$0 { incoming = nil } })
+    }
+
+    private var callAlertContent:some View {
+        sheetContent
+            .alert("Входящий звонок",isPresented:incomingPresented,presenting:incoming) { call in
+                Button("Принять") { Task { await respond(call,true) } }
+                Button("Отклонить",role:.cancel) { Task { await respond(call,false) } }
+            } message: { call in
+                Text(call.caller_name+(call.video == 1 ? " · видео":" · аудио"))
+            }
+    }
+
+    private var reportAlertContent:some View {
+        callAlertContent
+            .alert("Жалоба",isPresented:$reportOpen) {
+                TextField("Причина",text:$reason)
+                Button("Отправить") { Task { await sendReport() } }
+                Button("Отмена",role:.cancel) {}
+            }
+    }
+
+    private var deletePresented:Binding<Bool> {
+        Binding(get:{ delete != nil },set:{ if !$0 { delete = nil } })
+    }
+
+    private var removalConfirmation:some View {
+        reportAlertContent
+            .confirmationDialog("Удалить сообщение для всех?",isPresented:deletePresented,titleVisibility:.visible,presenting:delete) { message in
+                Button("Удалить",role:.destructive) {
+                    Task { await action(message.id,"delete") }
+                    delete = nil
+                }
+            }
+    }
+
     var composer:some View {
         VStack(spacing:7) {
             if let m=editing ?? reply{HStack{Image(systemName:editing != nil ? "pencil":"arrowshape.turn.up.left");Text(m.summary).lineLimit(1);Spacer();Button{editing=nil;reply=nil}label:{Image(systemName:"xmark")}}.font(.caption).padding(.horizontal,12)}
